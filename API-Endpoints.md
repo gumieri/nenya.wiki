@@ -1,0 +1,67 @@
+# API Endpoints
+
+All `/v1/*` and `/proxy/*` endpoints require `Authorization: Bearer <client_token>`.
+
+| Endpoint | Auth | Description |
+|----------|------|-------------|
+| `POST /v1/chat/completions` | Bearer | OpenAI-compatible chat with SSE streaming, agent fallback, MCP multi-turn tool loop |
+| `GET /v1/models` | Bearer | Live model catalog from discovered providers + static registry (includes context window, max tokens, capabilities, pricing) |
+| `POST /v1/embeddings` | Bearer | Passthrough proxy with token counting and rate limiting |
+| `POST /v1/responses` | Bearer | Passthrough proxy with URL resolution and retry logic |
+| `POST /proxy/{provider}/*` | Bearer | Arbitrary provider endpoint passthrough (all HTTP methods, SSE streaming auto-detect) |
+| `GET /healthz` | None | Engine health probe (returns OK if gateway is running) |
+| `GET /statsz` | None | Token usage per model, circuit breaker states, MCP server status |
+| `GET /metrics` | None | Prometheus-compatible metrics |
+
+## Non-Streaming Chat Completions
+
+`POST /v1/chat/completions` supports both `stream: true` (default) and `stream: false`.
+
+When `stream: false`, the upstream SSE is buffered into a complete JSON response before returning. All pipeline features (redaction, routing, circuit breaker, MCP loop) work the same way.
+
+## Passthrough Proxy
+
+The `/proxy/{provider}/*` endpoint routes to any provider endpoint:
+
+```
+POST /proxy/anthropic/v1/messages
+GET /proxy/gemini/v1/models
+POST /proxy/openai/v1/files
+```
+
+See [[Passthrough Proxy]] for details.
+
+## /healthz
+
+Simple health check for load balancers and orchestration:
+
+```bash
+curl http://localhost:8080/healthz
+# OK
+```
+
+## /statsz
+
+Usage statistics and system state:
+
+```bash
+curl http://localhost:8080/statsz
+```
+
+Returns: per-model request/error/token counters, circuit breaker states, MCP server status, latency data.
+
+## /metrics
+
+Prometheus-compatible metrics for monitoring:
+
+```bash
+curl http://localhost:8080/metrics
+```
+
+Includes: request counts, token usage, latency histograms, circuit breaker states, rate limiter status.
+
+## See Also
+
+- [[Quick Start]] — First run
+- [[Passthrough Proxy]] — Passthrough endpoint reference
+- [[Configuration]] — Config sections
