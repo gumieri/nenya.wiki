@@ -15,8 +15,9 @@ Nenya reads its configuration from a JSON file or directory (default: `/etc/neny
 | Section | JSON Key | Description |
 |---------|----------|-------------|
 | Server | `server` | Listen address, body limits, log level |
-| Governance | `governance` | Context limits, truncation, rate limiting |
-| Security Filter | `security_filter` | Regex secret redaction, engine config |
+| Context | `context` | Truncation strategy, TF-IDF relevance scoring |
+| Governance | `governance` | Rate limiting, routing policy, retries |
+| Bouncer | `bouncer` | Regex secret redaction, engine config |
 | Prefix Cache | `prefix_cache` | Prompt cache optimization |
 | Compaction | `compaction` | Text compaction, tool call pruning |
 | Window | `window` | Sliding window compaction |
@@ -31,7 +32,7 @@ When `-config` points to a directory, Nenya loads all `*.json` files in sorted o
 
 ```
 /etc/nenya/
-├── 00-server.json          # server, governance, security_filter
+├── 00-server.json          # server, context, governance, bouncer
 ├── 10-providers.json       # provider overrides
 ├── 20-agents.json          # agent definitions
 └── secrets.json            # EXCLUDED (loaded via systemd credential)
@@ -53,28 +54,61 @@ When `-config` points to a directory, Nenya loads all `*.json` files in sorted o
 }
 ```
 
-### Governance (3-Tier Pipeline)
+### Context (Payload Preparation)
+
+```json
+{
+  "context": {
+    "truncation_strategy": "middle-out",
+    "truncation_keep_first_pct": 15.0,
+    "truncation_keep_last_pct": 25.0,
+    "tfidf_query_source": ""
+  }
+}
+```
+
+### Governance (Routing Policy)
 
 ```json
 {
   "governance": {
-    "soft_limit": 4000,
-    "hard_limit": 24000,
-    "truncation_strategy": "middle-out",
-    "tfidf_query_source": "",
     "ratelimit_max_tpm": 250000,
     "ratelimit_max_rpm": 15,
+    "max_retry_attempts": 3,
+    "auto_context_skip": false,
     "auto_reorder_by_latency": false,
+    "routing_strategy": "",
+    "routing_latency_weight": 0.0,
+    "routing_cost_weight": 0.0,
     "empty_stream_as_error": true,
     "retryable_status_codes": [429, 500, 502, 503, 504]
   }
 }
 ```
 
-The interceptor implements a 3-tier pipeline:
-- **Tier 1** (pass-through): content below `soft_limit` runes
-- **Tier 2** (engine summarization): content between `soft_limit` and `hard_limit`
-- **Tier 3** (truncation + engine): content above `hard_limit`. Uses middle-out or TF-IDF strategy.
+### Bouncer (Secret Redaction)
+
+```json
+{
+  "bouncer": {
+    "redact_preset": "credentials",
+    "redact_patterns": ["..."],
+    "redaction_label": "[REDACTED]",
+    "fail_open": true,
+    "engine": {
+      "provider": "ollama",
+      "model": "qwen2.5-coder:7b"
+    }
+  }
+}
+```
+
+The bouncer implements a 3-tier pipeline:
+- **Tier 1** (pass-through): content below calculated soft limit
+- **Tier 2** (engine summarization): content between soft and hard limit
+- **Tier 3** (truncation + engine): content above hard limit. Uses middle-out or TF-IDF strategy.
+
+**Note**: `soft_limit` and `hard_limit` are calculated dynamically from the selected model's `max_context` field (defaults: 4000/24000 if not available). They are not configurable directly.
 
 ### Agents
 

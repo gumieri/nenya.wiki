@@ -87,7 +87,7 @@ Reloads config from the same path used at startup, re-discovers model catalogs, 
 
 ```
 /etc/nenya/
-├── 00-server.json          # server, governance, security_filter, compaction
+├── 00-server.json          # server, context, governance, bouncer, compaction
 ├── 10-providers.json       # provider URL or auth overrides
 ├── 20-agents.json          # agent definitions
 └── secrets.json            # loaded via systemd credentials
@@ -291,7 +291,7 @@ macOS does not support systemd credentials. Use a secrets directory with strict 
 
 ```
 /usr/local/etc/nenya/
-├── 00-server.json          # server, governance, security_filter, compaction
+├── 00-server.json          # server, context, governance, bouncer, compaction
 ├── 10-providers.json       # provider URL or auth overrides
 ├── 20-agents.json          # agent definitions
 └── secrets.d/              # loaded via CREDENTIALS_DIRECTORY

@@ -83,7 +83,7 @@ The Tier-0 regex secret redaction runs on every request. Built-in patterns match
 - Password/key assignments
 - Docker tokens and SendGrid keys
 
-You can add custom regex patterns in the `security_filter.patterns` config.
+You can add custom regex patterns in the `bouncer.redact_patterns` config, or use a named preset via `bouncer.redact_preset` (`"credentials"`, `"pii"`).
 
 ## How does model discovery work?
 
