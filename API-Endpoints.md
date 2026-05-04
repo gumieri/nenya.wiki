@@ -8,6 +8,14 @@ All `/v1/*` and `/proxy/*` endpoints require `Authorization: Bearer <client_toke
 | `GET /v1/models` | Bearer | Live model catalog from discovered providers + static registry (includes context window, max tokens, capabilities, pricing) |
 | `POST /v1/embeddings` | Bearer | Passthrough proxy with token counting and rate limiting |
 | `POST /v1/responses` | Bearer | Passthrough proxy with URL resolution and retry logic |
+| `POST /v1/images/generations` | Bearer | Image generation (OpenAI-compatible) |
+| `POST /v1/audio/transcriptions` | Bearer | Audio transcription (multipart form-data support) |
+| `POST /v1/audio/speech` | Bearer | Text-to-speech synthesis |
+| `POST /v1/moderations` | Bearer | Content moderation |
+| `POST /v1/rerank` | Bearer | Re-ranking (Cohere/Jina-compatible) |
+| `POST /v1/a2a` | Bearer | Agent-to-Agent protocol (Google A2A) |
+| `GET /v1/files` | Bearer | File listing, upload, retrieval, deletion |
+| `POST /v1/batches` | Bearer | Batch API operations |
 | `POST /proxy/{provider}/*` | Bearer | Arbitrary provider endpoint passthrough (all HTTP methods, SSE streaming auto-detect) |
 | `GET /healthz` | None | Engine health probe (returns OK if gateway is running) |
 | `GET /statsz` | None | Token usage per model, circuit breaker states, MCP server status |
