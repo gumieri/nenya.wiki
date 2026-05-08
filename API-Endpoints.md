@@ -20,6 +20,7 @@ All `/v1/*` and `/proxy/*` endpoints require `Authorization: Bearer <client_toke
 | `GET /healthz` | None | Engine health probe (returns OK if gateway is running) |
 | `GET /statsz` | None | Token usage per model, circuit breaker states, MCP server status |
 | `GET /metrics` | None | Prometheus-compatible metrics |
+| `GET /debug/pprof` | Bearer | Go pprof profiling (CPU, memory, goroutines). Requires `debug.pprof_enabled: true` in config |
 
 ## Non-Streaming Chat Completions
 
@@ -66,7 +67,40 @@ Prometheus-compatible metrics for monitoring:
 curl http://localhost:8080/metrics
 ```
 
-Includes: request counts, token usage, latency histograms, circuit breaker states, rate limiter status.
+Includes: request counts, token usage, latency histograms, circuit breaker states, rate limiter status, overflow guard triggers, MCP active goroutines.
+
+## /debug/pprof
+
+Go pprof profiling endpoints for performance analysis:
+
+```bash
+curl http://localhost:8080/debug/pprof/
+```
+
+Available profiles:
+- `heap` - Memory heap sampling
+- `goroutine` - Goroutine stack traces
+- `profile` - CPU profiling (30s by default)
+- `block` - Blocking operations
+- `mutex` - Contention analysis
+
+Enable in config:
+
+```json
+{
+  "debug": {
+    "pprof_enabled": true
+  }
+}
+```
+
+Then use `go tool pprof`:
+
+```bash
+go tool pprof http://localhost:8080/debug/pprof/profile
+```
+
+**Security**: Requires `Authorization: Bearer <token>` header like all `/v1/*` endpoints. Only enable in production with proper access controls.
 
 ## See Also
 

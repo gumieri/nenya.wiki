@@ -73,7 +73,7 @@ Each agent+provider+model combination is tracked independently:
 |-------|----------|
 | **Closed** | Normal operation. Tracks consecutive failures. Trips to Open after `failure_threshold` failures. |
 | **Open** | All requests skipped. After `cooldown_seconds`, transitions to HalfOpen. |
-| **HalfOpen** | Allows up to 3 probe requests. All succeed → Closed. Any fail → Open. |
+| **HalfOpen** | Allows up to `half_open_max_requests` probe requests (configurable via `governance.half_open_max_requests`, default 3). All succeed → Closed. Any fail → Open. |
 | **ForceOpen** | Immediately opened (used for HTTP 429). Extends cooldown for quota exhaustion. |
 
 The circuit breaker is checked twice per target: once during target list construction and again immediately before sending.

@@ -57,7 +57,8 @@ Client Request
   ├─ /proxy/{provider}/* (passthrough)
   ├─ GET /healthz
   ├─ GET /statsz
-  └─ GET /metrics
+  ├─ GET /metrics
+  └─ GET /debug/pprof (auth required, config-gated)
 ```
 
 ## SSE Streaming Pipeline

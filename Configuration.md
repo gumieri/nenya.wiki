@@ -16,8 +16,9 @@ Nenya reads its configuration from a JSON file or directory (default: `/etc/neny
 |---------|----------|-------------|
 | Server | `server` | Listen address, body limits, log level |
 | Context | `context` | Truncation strategy, TF-IDF relevance scoring |
-| Governance | `governance` | Rate limiting, routing policy, retries |
+| Governance | `governance` | Rate limiting, routing policy, retries, circuit breaker |
 | Bouncer | `bouncer` | Regex secret redaction, engine config |
+| Debug | `debug` | Profiling and debug features (pprof) |
 | Prefix Cache | `prefix_cache` | Prompt cache optimization |
 | Compaction | `compaction` | Text compaction, tool call pruning |
 | Window | `window` | Sliding window compaction |
@@ -75,6 +76,7 @@ When `-config` points to a directory, Nenya loads all `*.json` files in sorted o
     "ratelimit_max_tpm": 250000,
     "ratelimit_max_rpm": 15,
     "max_retry_attempts": 3,
+    "half_open_max_requests": 3,
     "auto_context_skip": false,
     "auto_reorder_by_latency": false,
     "routing_strategy": "",
@@ -85,6 +87,24 @@ When `-config` points to a directory, Nenya loads all `*.json` files in sorted o
   }
 }
 ```
+
+| Field | Default | Description |
+|-------|---------|-------------|
+| `half_open_max_requests` | `3` | Max probe requests allowed in HalfOpen circuit breaker state. Set to `1` in production to minimize traffic bursts during recovery. |
+
+### Debug
+
+```json
+{
+  "debug": {
+    "pprof_enabled": false
+  }
+}
+```
+
+| Field | Default | Description |
+|-------|---------|-------------|
+| `pprof_enabled` | `false` | Enable Go pprof endpoints at `/debug/pprof/` for CPU/memory profiling. Requires authentication. |
 
 ### Bouncer (Secret Redaction)
 
