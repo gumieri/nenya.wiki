@@ -64,6 +64,28 @@ Authentication attempts are rate-limited per client IP to prevent brute-force at
 - **Body limits**: `MaxBytesReader` prevents memory exhaustion
 - **Header sanitization**: Hop-by-hop headers stripped before proxying
 
+### Role-Based Access Control (RBAC)
+
+Nenya enforces per-API key access controls via RBAC. API keys defined under `api_keys` in secrets support:
+
+**Roles:**
+- `admin` — Unrestricted access (bypasses RBAC)
+- `user` — Access to configured agents, all non-admin endpoints
+- `read-only` — GET requests only
+
+**Agent Scoping:**
+- `allowed_agents` restricts which agents the key can access (empty = all agents)
+- Admin keys bypass agent restrictions
+
+**Endpoint Restrictions:**
+- `allowed_endpoints` allowlists fine-grained method + path access (e.g. `GET /v1/models`)
+- Overrides default role permissions when set
+- Admin keys bypass endpoint restrictions
+
+**Metrics:** `nenya_auth_denials_total` with reason label.
+
+See [[Secrets]] for configuration examples.
+
 ## Scope
 
 Security vulnerabilities include but are not limited to:

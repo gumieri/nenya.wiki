@@ -1,6 +1,7 @@
 # API Endpoints
 
-All `/v1/*` and `/proxy/*` endpoints require `Authorization: Bearer <client_token>`.
+All `/v1/*` and `/proxy/*` endpoints require `Authorization: Bearer <client_token>` or `Bearer <api_key_token>`.
+**API keys support RBAC** — roles (admin/user/read-only), agent scoping, and endpoint restrictions. See [[Secrets]] for full RBAC configuration.
 
 | Endpoint | Auth | Description |
 |----------|------|-------------|

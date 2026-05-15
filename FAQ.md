@@ -95,6 +95,26 @@ At startup and on `systemctl reload nenya`, Nenya fetches `/v1/models` from each
 - **Container** (Podman/Docker Compose) — hardened, read-only root, mlock
 - **Kubernetes** (Helm) — ConfigMap/Secret, ingress setup
 
+## How does RBAC work?
+
+Nenya enforces role-based access control (RBAC) via per-API key configuration:
+
+**Roles:**
+- `admin` — Unrestricted access (bypasses all checks)
+- `user` — Access to configured agents, all non-admin endpoints
+- `read-only` — GET requests only (e.g., `/v1/models`, `/healthz`, `/statsz`, `/metrics`)
+
+**Agent Scoping:**
+- `allowed_agents` list restricts which agents the key can access (empty = all agents)
+- Admin keys bypass agent restrictions
+
+**Endpoint Restrictions:**
+- `allowed_endpoints` list allows fine-grained allowlisting (method + path)
+- Overrides default role-based permissions when set
+- Admin keys bypass endpoint restrictions
+
+See [[Secrets]] for configuration examples.
+
 ## Can I use multiple providers for the same model?
 
 Yes. When a model exists in multiple providers (e.g., `claude-sonnet-4-5` in both Anthropic and OpenCode Zen), Nenya can route to all of them. Configure the agent's model list to include the model and both providers will be candidates.

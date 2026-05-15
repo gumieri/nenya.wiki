@@ -58,9 +58,44 @@ echo "nk-$(openssl rand -hex 32)"
 
 ### API keys (RBAC)
 
+Nenya supports **role-based access control (RBAC)** via per-API key configuration. Keys defined in `api_keys` have roles, agent allowlists, and endpoint allowlists.
+
+**Generate a key:**
 ```bash
 go run ./cmd/nenya keygen --name "dev-user" --roles user,read-only --agents build,plan
 ```
+
+**Manual configuration:**
+```json
+{
+  "api_keys": {
+    "dev-user": {
+      "name": "dev-user",
+      "token": "nk-...",
+      "roles": ["user"],
+      "allowed_agents": ["build", "plan"],
+      "allowed_endpoints": ["GET /v1/models", "POST /v1/chat/completions"],
+      "enabled": true
+    }
+  }
+}
+```
+
+**Roles:**
+- `admin` — Unrestricted access (bypasses RBAC)
+- `user` — Access to configured agents, all non-admin endpoints
+- `read-only` — GET requests only (`/v1/models`, `/healthz`, `/statsz`, `/metrics`)
+
+**Agent Scoping:**
+- `allowed_agents` list restricts which agents the key can access
+- Empty list grants access to all agents (backward compatible)
+- Admin keys bypass agent restrictions
+
+**Endpoint Restrictions:**
+- `allowed_endpoints` list allows fine-grained allowlisting (method + path)
+- Overrides default role-based permissions when set
+- Empty list uses role-based default permissions
+- Admin keys bypass endpoint restrictions
 
 ## systemd
 
