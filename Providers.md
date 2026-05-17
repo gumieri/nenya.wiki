@@ -1,6 +1,6 @@
 # Providers
 
-Nenya works with any provider that implements the OpenAI Chat Completions API endpoint (`POST /v1/chat/completions`). For the providers below, we ship built-in adapters that handle wire format differences, authentication, and error classification.
+Nenya works with any provider implementing the OpenAI Chat Completions API (`POST /v1/chat/completions`). Additional service kinds (embeddings, TTS, STT, image generation, reranking, etc.) are declared by each provider via `ServiceKinds` in `internal/providers/kinds.go` and routed to the appropriate endpoint.
 
 ## Compatibility Tiers
 
@@ -38,27 +38,29 @@ Models can declare a `format` field that controls request body conversion, URL r
 
 ## Provider Reference Table
 
-| Provider | Auth | Stream Options | Auto Tool Choice | Content Arrays | Tool Calls | Reasoning | Vision |
-|---|---|---|---|---|---|---|---|
-| Anthropic | `anthropic` | ✗ | ✓ | ✗ | ✓ | ✓ | ✓ |
-| Gemini | `bearer+x-goog` | ✗ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| z.ai | `bearer` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| Ollama | `none` | ✗ | ✓ | ✗ | ✓ | ✓ | ✗ |
-| OpenRouter | `bearer` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| Azure | `api-key` | ✗ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| Perplexity | `bearer` | ✗ | ✗ | ✓ | ✗ | ✗ | ✓ |
-| Cohere | `bearer` | ✗ | ✓ | ✓ | ✓ | ✗ | ✓ |
-| DeepInfra | `bearer` | ✗ | ✓ | ✓ | ✓ | ✗ | ✓ |
-| DeepSeek | `bearer` | ✓ | ✓ | ✓ | ✓ | ✓ | ✗ |
-| Mistral | `bearer` | ✗ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| xAI | `bearer` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| Groq | `bearer` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| Together | `bearer` | ✗ | ✓ | ✓ | ✗ | ✓ | ✓ |
-| SambaNova | `bearer` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| Cerebras | `bearer` | ✓ | ✓ | ✓ | ✓ | ✓ | ✗ |
-| NVIDIA | `bearer` | ✗ | ✗ | ✓ | ✓ | ✗ | ✓ |
-| GitHub | `bearer` | ✗ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| OpenCode Zen | `bearer` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Provider | Auth | Service Kinds | Notes |
+|---|---|---|---|
+| Anthropic | `anthropic` | `llm` | Full OpenAI↔Anthropic format conversion |
+| Gemini | `bearer+x-goog` | `llm` | Thought signature preservation, orphaned tool_call cleanup |
+| z.ai | `bearer` | `llm` | Zhipu GLM - supports thinking mode |
+| Ollama | `none` | `llm` | Local-first, conservative error classification |
+| OpenRouter | `bearer` | `llm` | Aggregator gateway |
+| Azure | `api-key` | `llm` | Azure OpenAI endpoint |
+| Perplexity | `bearer` | `llm, webSearch` | Web search integration |
+| Cohere | `bearer` | `llm, rerank` | Content arrays flattened to strings |
+| DeepInfra | `bearer` | `llm` | OpenAI-compatible |
+| DeepSeek | `bearer` | `llm` | Requires `reasoning_content` on assistant messages |
+| Mistral | `bearer` | `llm` | OpenAI-compatible |
+| xAI | `bearer` | `llm` | OpenAI-compatible |
+| Groq | `bearer` | `llm` | OpenAI-compatible |
+| Together | `bearer` | `llm` | OpenAI-compatible |
+| SambaNova | `bearer` | `llm` | OpenAI-compatible |
+| Cerebras | `bearer` | `llm` | OpenAI-compatible |
+| NVIDIA | `bearer` | `llm` | OpenAI-compatible |
+| GitHub | `bearer` | `llm` | GitHub Models |
+| OpenAI | `bearer` | `llm, embedding, tts, stt, image, imageToText` | Full OpenAI suite |
+
+**Note**: Wire format capabilities (`stream_options`, `tool_calls`, `reasoning`, `vision`, `content_arrays`, `auto_tool_choice`) are **model-level** — inferred dynamically at runtime via `discovery.InferCapabilities()` from the model ID. See [[Model Discovery]] for details.
 
 ## Adding Custom Providers
 
