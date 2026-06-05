@@ -67,6 +67,8 @@ Yes. MCP is entirely optional. If no MCP servers are configured, there is zero o
 
 - **OpenAI Chat Completions** (native, ~80% of providers)
 - **Anthropic Messages API** (via format conversion adapter)
+  - Non-streaming: `choices[].message` (correctly formatted per OpenAI spec)
+  - Streaming: `choices[].delta` (per OpenAI chunk format)
 - **Gemini API** (via Gemini provider adapter)
 
 Models can declare a `format` attribute for per-model wire format routing.
@@ -114,6 +116,10 @@ Nenya enforces role-based access control (RBAC) via per-API key configuration:
 - Admin keys bypass endpoint restrictions
 
 See [[Secrets]] for configuration examples.
+
+## What is the default for `stream`?
+
+`stream: false` is the default per the OpenAI API specification. If the client omits the `stream` field, the gateway treats it as non-streaming. Response routing uses the upstream `Content-Type` header (`text/event-stream` → streaming, otherwise → non-streaming) rather than the request flag.
 
 ## Can I use multiple providers for the same model?
 

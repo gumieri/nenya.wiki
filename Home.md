@@ -1,29 +1,43 @@
 # Nenya AI Gateway
 
-A lightweight, zero-dependency AI API Gateway written in Go. Nenya sits between your AI coding clients and upstream LLM providers, adding secret redaction, context management, agent routing, and MCP tool integration — all with transparent SSE streaming.
+A lightweight, zero-dependency AI API Gateway written in Go. Nenya sits between your AI coding clients and upstream LLM providers, adding secret redaction, context management, agent routing, and MCP tool integration — all with transparent SSE streaming. Security-hardened: non-root execution, mlock for secrets, seccomp + no-new-privileges.
 
-![go-version](https://img.shields.io/badge/Go-1.26-00ADD8?logo=golang&logoColor=white) ![License](https://img.shields.io/badge/License-Apache_2.0-5B44C2?logo=apache&logoColor=white) ![zero-deps](https://img.shields.io/badge/Dependencies-0-2EA043?logo=golang&logoColor=white)
+**Compatible with any provider that implements the OpenAI or Anthropic Chat Completions API.** For 22 providers we ship built-in adapters with specialized handling.
+
+![go-version](https://img.shields.io/badge/Go-1.26-00ADD8?logo=golang&logoColor=white) ![License](https:[REDACTED]=apache&logoColor=white) ![zero-deps](https://img.shields.io/badge/Dependencies-0-2EA043?logo=golang&logoColor=white)
 
 ## Features
 
 ### Routing & Agents
+- **Config-driven provider registry** — add providers via JSON, zero code changes
 - **22 built-in providers** with specialized adapters for wire format differences
-- **Dynamic model discovery** — fetches live model catalogs from providers at startup
+- **Dynamic model discovery** — fetches live model catalogs from providers at startup and on reload
+- **Model registry** — reference models by string shorthand with automatic provider/context resolution
 - **Multi-provider model resolution** — when a model exists in multiple providers, all are added to the agent's fallback chain
+- **Three-tier model resolution** — config overrides > discovered models > static registry
+- **Per-model wire format** — models from multi-format gateways (OpenCode Zen) auto-convert between OpenAI, Anthropic, and Gemini wire formats
 - **Agent fallback chains** — round-robin or sequential with circuit breaker and automatic failover
-- **Latency-aware routing** — auto-reorder targets by historical median response time
+- **Latency-aware routing** — auto-reorder targets by historical median response time with ±5% jitter to prevent thundering herd
+- **Multi-account provider selection** — LRU-based account pool with per-account credential, error classification, and backoff
+- **Billing-aware routing** — per-account spend tracking, quota polling (API/headers), exhaustion filtering, free model scoring bonuses, and per-agent budget limits
 - **Per-agent system prompts** — inline or file-based
 
 ### Security & Privacy
 - **Tier-0 regex secret filter** — always-on redaction of AWS keys, GitHub tokens, passwords, etc.
+- **Pluggable Interceptor Chain** — priority-ordered pipeline (regex redaction, entropy filtering, TF-IDF relevance scoring, engine summarization) with per-step metrics
 - **3-Tier content pipeline** — pass-through, engine summarization, or TF-IDF relevance-scored truncation
 - **Context window compaction** — sliding window summarization with configurable engine
 - **Stale tool call pruning** — compact old assistant+tool response pairs to save tokens
+- **Thought pruning** — strip reasoning blocks from assistant message history
+- **Input validation** — strict body limits, JSON sanitization, header filtering
 - **Graceful degradation** — never blocks requests due to engine or pipeline failures
+- **Role-Based Access Control (RBAC)** — per-API key roles (admin, user, read-only) with agent and endpoint restrictions
+- **Secure memory** — mlock-protected token storage, read-only sealing, core dump prevention
 
 ### Hardening (Deployment Security)
+- **Secure memory (default)**: All tokens stored in mlock-protected RAM, sealed read-only after init, core dumps disabled
 - **Non-root execution** — runs as UID 65532 with dropped capabilities
-- **Memory protection** — `IPC_LOCK` for mlock; prevents secrets from swapping to disk
+- **Memory protection** — `LimitMEMLOCK=infinity` and `LimitCORE=0` in systemd
 - **Read-only filesystem** — immutable root + private `/tmp`
 - **Seccomp + no-new-privileges** — restricted syscalls, prevents privilege escalation
 - **Zero-trust secrets** — loaded via systemd credentials or container mounts, never to disk
@@ -32,9 +46,12 @@ A lightweight, zero-dependency AI API Gateway written in Go. Nenya sits between 
 ### Reliability
 - **Zero external dependencies** — Go standard library only
 - **Hot reload** — `systemctl reload nenya` for zero-downtime config changes
-- **Circuit breaker** — per agent+provider+model with automatic failover and backoff
-- **Rate limiting** — per upstream host (RPM/TPM)
+- **Circuit breaker** — per agent+provider+model with automatic failover, exponential backoff, and semantic error classification
+- **Rate limiting** — per upstream host (RPM/TPM) with per-provider overrides
 - **Response cache** — in-memory LRU with SHA-256 fingerprinting
+- **Context-Limit Auto-Retry** — automatic summarization via engine and retry on upstream context-length errors
+- **Local Engine Lifecycle** — preload and unload local Ollama models with LRU eviction
+- **Graceful shutdown** — 5s grace period for in-flight requests, MCP client cleanup
 
 ### MCP Tool Integration
 - **Tool discovery** — connect to MCP servers for automatic tool injection
@@ -57,7 +74,7 @@ A lightweight, zero-dependency AI API Gateway written in Go. Nenya sits between 
 | - auth check                                 |
 | - parse JSON + extract model                 |
 | - resolve agent/provider                     |
-| - optional cache (HIT => replay SSE)         |
+| - optional cache (HIT => replay cached response in correct format)         |
 | - optional MCP context/tool injection        |
 +----------------------------------------------+
                         |
@@ -96,7 +113,7 @@ A lightweight, zero-dependency AI API Gateway written in Go. Nenya sits between 
                         |
                         v
 +----------------------------------------------+
-| Client receives transparent SSE output       |
+| Client receives transparent SSE or JSON output       |
 +----------------------------------------------+
 ```
 
@@ -165,6 +182,16 @@ curl -H "Authorization: Bearer $(jq -r '.client_token' secrets/client.json)" \
   http://localhost:8080/healthz
 ```
 
+### Runtime Configuration
+
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `PORT` | `8080` | Listening port (overrides `server.listen_addr`) |
+| `HOST` | — | Optional bind address (e.g. `127.0.0.1`). Only used when combined with `PORT` |
+| `NENYA_CONFIG_DIR` | `/etc/nenya/` | Configuration directory path |
+| `NENYA_CONFIG_FILE` | — | Single config file path (takes precedence over `NENYA_CONFIG_DIR`) |
+| `NENYA_SECRETS_DIR` | — | Secrets directory (overrides `CREDENTIALS_DIRECTORY`) |
+
 ## Navigation
 
 ### Getting Started
@@ -180,10 +207,10 @@ curl -H "Authorization: Bearer $(jq -r '.client_token' secrets/client.json)" \
 - [[MCP Integration]] — Model Context Protocol server integration
 
 ### Reference
+- [[API Endpoints]] — Endpoint reference with auth requirements (includes `/v1/messages` for Anthropic clients)
 - [[Passthrough Proxy]] — Raw provider endpoint proxying
 - [[Secrets]] — Systemd credentials, env var fallback, container/K8s deployment
 - [[Model Discovery]] — Dynamic model catalog fetching
-- [[API Endpoints]] — Endpoint reference with auth requirements
 
 ### Operations
 - [[Demo]] — Step-by-step testing of all pipeline tiers

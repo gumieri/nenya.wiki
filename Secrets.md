@@ -7,7 +7,7 @@ Nenya loads secrets from JSON files. Multiple sources are supported with priorit
 | Priority | Path | Description |
 |----------|------|-------------|
 | 1 | `$CREDENTIALS_DIRECTORY/secrets` | systemd single file |
-| 2 | `$CREDENTIALS_DIRECTORY/secrets.d/*.json` | systemd directory |
+| 2 | `$CREDENTIALS_DIRECTORY/*.json` | systemd directory |
 | 3 | `$NENYA_SECRETS_DIR/*.json` | configurable via env var |
 | 4 | `/run/secrets/nenya/*.json` | K8s/Docker standard path |
 
@@ -46,21 +46,11 @@ If multiple JSON files exist in a directory, they are merged alphabetically (las
 ### Client token
 
 ```bash
-openssl rand -hex 32
-# Output: abc123def456... (48 hex chars)
-```
-
-Prefix with `nk-` for convention:
-
-```bash
 echo "nk-$(openssl rand -hex 32)"
 ```
 
 ### API keys (RBAC)
 
-Nenya supports **role-based access control (RBAC)** via per-API key configuration. Keys defined in `api_keys` have roles, agent allowlists, and endpoint allowlists.
-
-**Generate a key:**
 ```bash
 go run ./cmd/nenya keygen --name "dev-user" --roles user,read-only --agents build,plan
 ```
@@ -81,21 +71,77 @@ go run ./cmd/nenya keygen --name "dev-user" --roles user,read-only --agents buil
 }
 ```
 
+**ApiKey Field Reference:**
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `name` | string | Yes | Human-readable key identifier |
+| `token` | string | Yes | API key token (min 16 chars, `nk-` prefix recommended) |
+| `roles` | []string | Yes | One or more: `"admin"`, `"user"`, `"read-only"` |
+| `allowed_agents` | []string | No | Agent names this key can access (empty = all) |
+| `allowed_endpoints` | []string | No | HTTP method + path allowlist (empty = role defaults) |
+| `created_at` | string | No | ISO 8601 timestamp for audit trail |
+| `expires_at` | string | No | ISO 8601 timestamp for key expiration |
+| `enabled` | bool | No | Enable/disable key without deletion |
+
 **Roles:**
-- `admin` — Unrestricted access (bypasses RBAC)
-- `user` — Access to configured agents, all non-admin endpoints
-- `read-only` — GET requests only (`/v1/models`, `/healthz`, `/statsz`, `/metrics`)
 
-**Agent Scoping:**
-- `allowed_agents` list restricts which agents the key can access
-- Empty list grants access to all agents (backward compatible)
-- Admin keys bypass agent restrictions
+| Role | Permissions | Agent Access | Endpoint Access |
+|------|-------------|--------------|-----------------|
+| `admin` | Full access (bypasses RBAC) | All agents | All endpoints |
+| `user` | Chat, models, embed | Scoped by `allowed_agents` | All non-admin endpoints |
+| `read-only` | Models, metrics only | Scoped by `allowed_agents` | GET requests only |
 
-**Endpoint Restrictions:**
-- `allowed_endpoints` list allows fine-grained allowlisting (method + path)
-- Overrides default role-based permissions when set
-- Empty list uses role-based default permissions
-- Admin keys bypass endpoint restrictions
+## Multi-Account Per-Provider Keys
+
+For high-volume providers with multiple API keys, use the `accounts` field in provider config:
+
+```json
+{
+  "providers": {
+    "openai": {
+      "url": "https://api.openai.com/v1/chat/completions",
+      "accounts": [
+        { "id": "account-1", "type": "apikey", "credential": "sk-proj-xxxxx" },
+        { "id": "account-2", "type": "apikey", "credential": "sk-proj-yyyyy" }
+      ],
+      "ratelimit_max_rpm": 500
+    },
+    "google": {
+      "url": "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
+      "accounts": [
+        { "id": "oauth-dev", "type": "oauth", "credential": "ya29.a0..." }
+      ]
+    }
+  }
+}
+```
+
+### AccountPool Behavior
+
+- **LRU Selection**: Least-recently-used strategy with mutex-protected access
+- **Error Classification**: 6 error classes (auth, rate_limit, quota, capacity, server, unknown) with semantic cooldowns
+- **Exponential Backoff**: Failed accounts receive exponentially increasing backoff (±10% jitter) up to level 15
+- **Model Locks**: Individual model+provider combinations locked during cooldown
+- **Account State Persistence**: State persisted in `<provider>.accounts.json` files in config directory
+
+### Supported Credential Types
+
+| Type | Description |
+|------|-------------|
+| `apikey` | Standard API key (most providers) |
+| `oauth` | OAuth bearer token |
+| `cookie` | Cookie-based authentication |
+
+### Account Status
+
+| Status | Behavior |
+|--------|----------|
+| `active` | Normal operation, eligible for selection |
+| `error` | Last request failed (short cooldown) |
+| `disabled` | Permanently excluded from rotation |
+
+If `accounts` is configured, it takes precedence over `provider_keys` for that provider.
 
 ## systemd
 
@@ -131,13 +177,6 @@ services:
       - NENYA_SECRETS_DIR=/run/secrets/nenya
 ```
 
-```bash
-secrets/
-├── 01-client.json     → {"client_token": "nk-..."}
-├── 02-providers.json  → {"provider_keys": {"deepseek": "sk-..."}}
-└── 03-keys.json       → {"api_keys": {...}}
-```
-
 ### Kubernetes
 
 ```yaml
@@ -170,6 +209,7 @@ Nenya uses `mlock` to keep tokens in RAM, preventing them from swapping to disk.
 ```ini
 [Service]
 LimitMEMLOCK=infinity
+LimitCORE=0
 ```
 
 See [[Security]] for implementation details.
@@ -178,55 +218,17 @@ See [[Security]] for implementation details.
 
 Environment variables (`NENYA_CLIENT_TOKEN`, `NENYA_PROVIDER_KEY_*`) are no longer supported. Migrate to JSON files.
 
-**Before (deprecated):**
-```bash
-export NENYA_CLIENT_TOKEN="nk-..."
-export NENYA_PROVIDER_KEY_DEEPSEEK="sk-..."
-```
-
-**After:**
-```json
-// 01-client.json
-{"client_token": "nk-..."}
-
-// 02-providers.json
-{"provider_keys": {"deepseek": "sk-..."}}
-```
-
 ## Platform Secret Hardening
 
 ### Linux (systemd Deployment)
 
 ```bash
-# Restrict secrets directory to root/nenya user
 sudo mkdir -p /etc/nenya
 sudo chown root:nenya /etc/nenya
 sudo chmod 750 /etc/nenya
-
-# Load credentials via systemd (prevents file reads by other processes)
-sudo mkdir -p /etc/nenya/secrets.d
-sudo chmod 700 /etc/nenya/secrets.d
-cat > /etc/nenya/secrets.d/01-client.json << 'EOF'
-{"client_token": "nk-..."}
-EOF
-sudo chmod 600 /etc/nenya/secrets.d/*
 ```
 
-The `LoadCredential` mechanism in systemd passes files via memfd (anonymous memory), avoiding disk reads after boot.
-
-### Linux (Standalone Binary)
-
-When running outside systemd, protect the secrets file manually:
-
-```bash
-mkdir -p creds
-chmod 700 creds
-cat > creds/secrets.json << 'EOF'
-{"client_token": "nk-...", "provider_keys": {"gemini": "..."}}
-EOF
-chmod 600 creds/secrets.json
-CREDENTIALS_DIRECTORY=$(pwd)/creds ./nenya -config config.json
-```
+The `LoadCredential` mechanism passes files via memfd (anonymous memory), avoiding disk reads after boot.
 
 ### macOS
 
@@ -237,35 +239,15 @@ macOS does not support systemd credentials. Recommended approaches:
 ```bash
 mkdir -p ~/.config/nenya/secrets.d
 chmod 700 ~/.config/nenya/secrets.d
-cat > ~/.config/nenya/secrets.d/01-client.json << 'EOF'
-{"client_token": "nk-...", "provider_keys": {"gemini": "..."}}
-EOF
-chmod 600 ~/.config/nenya/secrets.d/*
 CREDENTIALS_DIRECTORY=~/.config/nenya/secrets.d ./nenya -config config.json
 ```
 
 **Option B: macOS Keychain (preferred)**
 
-Store the full JSON blob as a generic password in the login keychain:
-
 ```bash
 security add-generic-password -s "nenya-secrets" -a "$USER" \
   -w "$(cat creds/secrets.json)" -U
 ```
-
-Retrieve at runtime (note: no helper script yet — use a wrapper):
-
-```bash
-#!/usr/bin/env bash
-# wrapper.sh — retrieve secret from Keychain, then launch nenya
-export CREDENTIALS_DIRECTORY=$(mktemp -d)
-security find-generic-password -s "nenya-secrets" -a "$USER" -w \
-  > "$CREDENTIALS_DIRECTORY/secrets"
-chmod 600 "$CREDENTIALS_DIRECTORY/secrets"
-exec ./nenya -config config.json
-```
-
-Keychain storage encrypts the secret at rest with the user's login password and prevents accidental exposure via file reads or version control.
 
 ## See Also
 

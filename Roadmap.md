@@ -25,7 +25,7 @@ Batch API (`/v1/batches`): submit, check status, cancel, retrieve results.
 ### OpenAPI Specification 🔜 *Planned*
 Auto-generated spec served at `/openapi.json`.
 
-## Intelligence & Routing
+ ## Intelligence & Routing
 
 ### Model Discovery ✅ *Completed*
 Dynamic fetch of `/v1/models` from providers at startup and on reload.
@@ -38,6 +38,20 @@ Elo rank-based fallback with capability overlap scoring.
 
 ### Model Metadata 🔜 *Planned*
 External model list with pricing, categories, rankings for cost tracking.
+
+## Billing & Cost
+
+### Billing-Aware Routing ✅ *Completed*
+Per-account spend tracking, quota polling, exhaustion filtering, per-agent budget limits, and scoring bonuses for free models.
+
+### Account Attribution ✅ *Completed*
+Multi-account provider selection with per-account spend/exhaustion/quota tracking. Accounts thread through target building to all billing operations.
+
+### Quota Fetcher ✅ *Completed*
+Per-provider quota polling with multiple sources (API, headers, none), exponential backoff with jitter, and configurable timeouts.
+
+### Semantic Caching 🔜 *Planned*
+Vector-based caching using local embeddings and cosine similarity (zero-dep, in-memory).
 
 ## Admin API (for External Dashboard)
 

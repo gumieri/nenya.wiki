@@ -48,6 +48,17 @@ curl -X POST http://localhost:8080/v1/chat/completions \
   -d '{"model": "gemini-3-flash", "messages": [{"role": "user", "content": "Say hello"}]}'
 ```
 
+### Tier 1 (Non-Streaming) – Small payload
+
+```bash
+curl -X POST http://localhost:8080/v1/chat/completions \
+  -H "Authorization: Bearer test-client-token" \
+  -H "Content-Type: application/json" \
+  -d '{"model": "gemini-3-flash", "messages": [{"role": "user", "content": "Say hello"}], "stream": false}'
+```
+
+Note: `stream: false` is the default per the OpenAI spec. Omitting the field or setting it to `false` buffers the response into a complete JSON object.
+
 ### Tier 2 (Ollama summarization) – ~5000 runes
 
 ```bash
@@ -119,6 +130,8 @@ curl -v -X POST http://localhost:8080/v1/chat/completions \
 - Second identical request: `X-Nenya-Cache-Status: HIT`
 
 To bypass cache, send the header `x-nenya-cache-force-refresh: true`.
+
+Cache hits use the `StatusNoContent` sentinel internally (204 No Content) to signal "already handled, return early" — this prevents error frame serialization and ensures clean replay.
 
 ## Circuit Breaker
 

@@ -31,6 +31,8 @@ Include:
 Nenya stores authentication tokens in RAM-locked memory to prevent sensitive data from being written to disk:
 
 - **mlock/mmap**: Tokens allocated using `syscall.Mmap` with `syscall.Mlock`
+- **Read-only sealing**: After init, memory region locked to read-only via `syscall.Mprotect`. Any accidental write triggers `SIGSEGV`
+- **Core dump prevention**: `LimitCORE=0` in systemd prevents crash-dump exposure
 - **Zero-fill on destroy**: Memory zeroed before release via `syscall.Munmap`
 - **Constant-time comparison**: Uses `subtle.ConstantTimeCompare` to prevent timing attacks
 - **No string copies**: Tokens stored as `[]byte` slices, not Go strings
@@ -40,9 +42,27 @@ Nenya stores authentication tokens in RAM-locked memory to prevent sensitive dat
 ```ini
 [Service]
 LimitMEMLOCK=infinity
+LimitCORE=0
 ```
 
-Without this setting, `mlock` will fail and the gateway reports `ErrMLockFailure`.
+Without `LimitMEMLOCK`, `mlock` fails with `ErrMLockFailure`. Without `LimitCORE`, crash dumps could expose locked memory.
+
+### Platform Behavior
+
+| Platform | mlock unavailable | Gateway behavior |
+|----------|------------------|------------------|
+| Linux | Missing `CAP_IPC_LOCK` or `LimitMEMLOCK` | **Fails to start** |
+| macOS | Default 512KB limit exceeded | **Fails to start** (use `ulimit -l unlimited`) |
+
+Set `"secure_memory_required": false` to opt out (development only).
+
+## Auth Metrics
+
+| Metric | Labels | Description |
+|--------|--------|-------------|
+| `nenya_auth_success_total` | `type`, `key` | Successful authentications |
+| `nenya_auth_failure_total` | `type` | Failed authentication attempts |
+| `nenya_auth_denials_total` | `reason` | RBAC authorization denials |
 
 ## Rate Limiting
 
@@ -71,7 +91,7 @@ Nenya enforces per-API key access controls via RBAC. API keys defined under `api
 **Roles:**
 - `admin` — Unrestricted access (bypasses RBAC)
 - `user` — Access to configured agents, all non-admin endpoints
-- `read-only` — GET requests only
+- `read-only` — Read-only access: GET requests only
 
 **Agent Scoping:**
 - `allowed_agents` restricts which agents the key can access (empty = all agents)
@@ -81,6 +101,23 @@ Nenya enforces per-API key access controls via RBAC. API keys defined under `api
 - `allowed_endpoints` allowlists fine-grained method + path access (e.g. `GET /v1/models`)
 - Overrides default role permissions when set
 - Admin keys bypass endpoint restrictions
+
+**Example:**
+```json
+{
+  "api_keys": {
+    "dev-user": {
+      "name": "dev-user",
+      "token": "nk-...",
+      "roles": ["user"],
+      "allowed_agents": ["build", "plan"],
+      "allowed_endpoints": ["GET /v1/models", "POST /v1/chat/completions"],
+      "expires_at": "2026-12-31T23:59:59Z",
+      "enabled": true
+    }
+  }
+}
+```
 
 **Metrics:** `nenya_auth_denials_total` with reason label.
 

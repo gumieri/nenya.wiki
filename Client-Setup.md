@@ -32,7 +32,7 @@ All OpenCode features work through Nenya — chat, agent mode, context managemen
 
 ### Non-Streaming Support
 
-Nenya supports both `stream: true` (default) and `stream: false` for non-streaming responses. When `stream: false`, the gateway buffers the upstream SSE stream into a complete JSON response before returning it to the client.
+Nenya supports both `stream: false` (default, per OpenAI spec) and `stream: true` for streaming responses. When `stream: false`, the gateway buffers the upstream response into a complete JSON object before returning it to the client. Response routing is determined by the upstream `Content-Type` header — `text/event-stream` responses go through the streaming pipeline, while standard JSON responses go through the non-streaming path.
 
 ## Cursor
 
