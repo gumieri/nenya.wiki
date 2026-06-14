@@ -19,7 +19,7 @@ All `/v1/*` and `/proxy/*` endpoints require `Authorization: Bearer <client_toke
 | `GET /v1/files` | Bearer | File listing |
 | `POST /v1/files` | Bearer | File upload |
 | `DELETE /v1/files` | Bearer | File deletion |
-| `POST /v1/batches` | Bearer | Batch API operations |
+| `POST/GET /v1/batches` | Bearer | Batch API operations |
 | `POST /proxy/{provider}/*` | Bearer | Arbitrary provider endpoint passthrough (all HTTP methods, SSE streaming auto-detect) |
 | `GET /healthz` | None | Engine health probe (returns OK if gateway is running) |
 | `GET /statsz` | None | Token usage per model, circuit breaker states, MCP server status |

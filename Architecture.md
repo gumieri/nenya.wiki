@@ -14,7 +14,7 @@ Each layer may only import from layers to its left, preventing circular dependen
 | Package | Responsibility |
 |---------|---------------|
 | `cmd/nenya/` | Entry point, server bootstrap with graceful shutdown |
-| `internal/config/` | Config types, JSON loading, model/provider registries, defaults, validation, engine reference resolution |
+| `config/` | Config types, JSON loading, model/provider registries, defaults, validation, engine reference resolution |
 | `internal/infra/` | Structured logging, thought signature cache, Prometheus metrics, rate limiter, usage tracker, latency tracker (sorted-buffer median), response cache |
 | `internal/billing/` | Per-account spend tracking, quota polling, exhaustion detection, budget enforcement, and billing-aware routing |
 | `internal/discovery/` | Dynamic model catalog discovery, three-tier merge, per-provider response parsers |
@@ -156,7 +156,7 @@ The `BackoffTracker` manages per-model backoff levels with capped exponential gr
 - **Base Delays**: rate_limit=500ms, quota=60s, capacity=30s
 - **Jitter**: ±10% per level to prevent thundering herd
 - **Reset**: `RecordSuccess` clears backoff state
-- **Callback**: `SetBackoffIncrementCallback` for metrics emission (`nenya_backoff_level_total`)
+- **Callback**: `SetBackoffIncrementCallback` for metrics emission (`nenya_backoff_increments_total`)
 
 ### Model-Level Locks
 
@@ -174,7 +174,7 @@ Locked models are skipped during `BuildTargetList`. Locks auto-clear on `RecordS
 ### Observability
 
 - `/statsz` exposes `circuit_breakers`, `model_locks`, and `backoff_level`
-- Prometheus gauges: `nenya_cb_state`, `nenya_cb_state_transitions_total`, `nenya_backoff_level_total`
+- Prometheus gauges: `nenya_cb_state`, `nenya_cb_state_transitions_total`, `nenya_backoff_increments_total`
 
 ## Billing-Aware Routing
 

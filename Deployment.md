@@ -26,31 +26,60 @@ The service file is installed at `/etc/systemd/system/nenya.service`:
 
 ```ini
 [Unit]
-Description=Nenya AI Gateway
-Documentation=https://github.com/gumieri/nenya
-After=network-online.target
-Wants=network-online.target
+Description=Nenya AI Gateway & Bouncer
+Requires=nenya.socket
+After=nenya.socket
 
 [Service]
-Type=notify
-ExecStart=/usr/local/bin/nenya -config /etc/nenya
-User=nenya
-Group=nenya
-CapabilityBoundingSet=CAP_IPC_LOCK CAP_NET_BIND_SERVICE
-AmbientCapabilities=CAP_IPC_LOCK
-NoNewPrivileges=true
-ProtectSystem=strict
-ProtectHome=true
-PrivateTmp=true
-ReadWritePaths=/tmp
-MemoryMax=1G
-LimitMEMLOCK=infinity
+Type=simple
+DynamicUser=yes
+ExecStart=/usr/bin/nenya
+ExecReload=/bin/kill -HUP $MAINPID
 Restart=on-failure
-RestartSec=5
-TimeoutStopSec=30
+RestartSec=5s
 
-# Socket activation
-Sockets=nenya.socket
+# Capability and privilege restrictions
+NoNewPrivileges=yes
+LockPersonality=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+RestrictNamespaces=yes
+
+# Filesystem and process isolation
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+RemoveIPC=yes
+UMask=0077
+
+# Network restrictions
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+
+# Memory protection
+MemoryDenyWriteExecute=yes
+
+# Allow mlock for secure memory (tokens stored in locked RAM)
+LimitMEMLOCK=infinity
+
+# Disable core dumps to prevent locked memory from reaching disk
+LimitCORE=0
+
+# Syscall filtering (seccomp)
+SystemCallFilter=@system-service
+SystemCallFilter=~@mount @privileged @raw-io @reboot @swap
+
+# Secrets loaded via systemd credential
+LoadCredential=secrets:/etc/nenya/secrets.json
+
+[Install]
+WantedBy=multi-user.target
 ```
 
 ### Socket Activation
@@ -59,10 +88,12 @@ Nenya supports systemd socket activation for zero-downtime restarts:
 
 ```ini
 # /etc/systemd/system/nenya.socket
+[Unit]
+Description=Nenya AI Gateway Socket
+
 [Socket]
 ListenStream=8080
-BindIPv6Only=both
-Service=nenya.service
+Accept=no
 
 [Install]
 WantedBy=sockets.target
@@ -72,8 +103,9 @@ Enable and start:
 
 ```bash
 sudo systemctl enable --now nenya.socket
-sudo systemctl enable --now nenya.service
 ```
+
+The socket holds the listening port (8080) and automatically activates `nenya.service` on the first connection.
 
 ### Hot Reload
 

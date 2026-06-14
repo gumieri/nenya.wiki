@@ -99,17 +99,32 @@ The 3-tier pipeline for the last user message content:
     "routing_latency_weight": 1.0,
     "routing_cost_weight": 0.0,
     "empty_stream_as_error": true,
-    "retryable_status_codes": [429, 500, 502, 503, 504]
+    "retryable_status_codes": [429, 500, 502, 503, 504],
+    "cost_mode": "balanced",
+    "billing_economy_scale": 1.5,
+    "billing_quality_scale": 0.0
   }
 }
 ```
 
 | Field | Default | Description |
 |-------|---------|-------------|
+| `ratelimit_max_tpm` | `250000` | Max tokens per minute |
+| `ratelimit_max_rpm` | `15` | Max requests per minute |
+| `max_retry_attempts` | `3` | Max retry attempts |
+| `half_open_max_requests` | `3` | Max requests in half-open state during circuit recovery |
+| `auto_context_skip` | `false` | Skip context window calculation |
+| `auto_reorder_by_latency` | `false` | Reorder targets by median latency with jitter |
 | `routing_strategy` | `""` (latency) | `""`/`"latency"` = latency-only. `"balanced"` = weighted scoring with latency, cost, capability. |
-| `retryable_status_codes` | `[429, 500, 502, 503, 504]` | **Replaces built-in defaults entirely.** Per-provider override via `providers.<name>.retryable_status_codes`. |
+| `routing_latency_weight` | `1.0` | Latency weight in balanced scoring |
+| `routing_cost_weight` | `0.0` | Cost weight in balanced scoring |
+| `max_cost_per_request` | `0` (disabled) | Maximum cost in USD per request |
 | `empty_stream_as_error` | `true` | Treat zero-byte upstream responses as errors. Emits SSE error `empty_response`. |
 | `auto_retry_on_context_limit` | `false` | Enable automatic retry with summarization on context-length errors |
+| `retryable_status_codes` | `[429, 500, 502, 503, 504]` | **Replaces built-in defaults entirely.** Per-provider override via `providers.<name>.retryable_status_codes`. |
+| `cost_mode` | `"balanced"` | Cost optimization strategy: `"economy"`, `"balanced"`, or `"quality"`. Controls cost weight scaling. |
+| `billing_economy_scale` | `1.5` | Multiplier for cost weight in `"economy"` mode |
+| `billing_quality_scale` | `0.0` | Multiplier for cost weight in `"quality"` mode |
 
 ### Debug
 
@@ -151,6 +166,24 @@ The bouncer implements a 3-tier pipeline:
 - **Tier 3** (truncation + engine): content above hard limit. Uses middle-out or TF-IDF strategy.
 
 Engine supports two forms: **agent reference** (`"engine": "summarizer"`) or **inline object** (`{"provider": "...", "model": "..."}`).
+
+### Compaction
+
+Text compaction applied to all message content (both string and multi-part content arrays).
+
+| Field | Type | Default | Description |
+|-------|------|---------|-------------|
+| `enabled` | bool | `true` (auto) | Master toggle. Auto-enabled when any sub-field is explicitly set to `true`. |
+| `normalize_line_endings` | bool | `true` | Convert CRLF to LF |
+| `trim_trailing_whitespace` | bool | `true` | Remove trailing spaces/tabs from each line |
+| `collapse_blank_lines` | bool | `true` | Collapse runs of 3+ blank lines to max 2 |
+| `compaction_preset` | string | `""` | Compaction preset: `"aggressive"` (all features), `"balanced"` (whitespace + JSON minify), or `"minimal"` (disabled). |
+| `json_minify` | bool | `true` | Minify the final JSON body with `json.Compact` |
+| `prune_stale_tools` | bool | `false` | Compact old assistant+tool response pairs into summary placeholders |
+| `tool_protection_window` | int | `4` | Number of most recent messages to protect from tool call pruning |
+| `prune_thoughts` | bool | `false` | Strip reasoning blocks from assistant messages to save context tokens |
+
+Compaction runs after redaction, before engine interception. JSON minify runs at the very end of the pipeline.
 
 ### Agents
 
@@ -236,16 +269,19 @@ Configure reasoning mode per provider:
     "zai": {
       "thinking": {
         "enabled": true,
-        "min": 1000,
-        "max": 32000,
-        "zero_allowed": false,
-        "dynamic_allowed": true,
-        "levels": ["low", "medium", "high", "max"]
+        "clear_thinking": false
       }
     }
   }
 }
 ```
+
+| Field | Type | Default | Description |
+|-------|------|---------|-------------|
+| `enabled` | bool | `true` | Enable thinking mode for reasoning-capable models |
+| `clear_thinking` | bool | `false` | Strip `reasoning_content` from responses to save output tokens |
+
+> **Note:** Per-model thinking metadata (`min`, `max`, `zero_allowed`, `dynamic_allowed`, `levels`) is defined in the internal `ModelRegistry` and is **not** user-configurable via `providers.<name>.thinking`. These values are fixed per model based on upstream provider capabilities. See `docs/CONFIGURATION.md` → Model Registry for the full catalog.
 
 Model entries can override provider defaults via `thinking` field.
 

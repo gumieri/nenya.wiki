@@ -51,7 +51,7 @@ A lightweight, zero-dependency AI API Gateway written in Go. Nenya sits between 
 - **Response cache** — in-memory LRU with SHA-256 fingerprinting
 - **Context-Limit Auto-Retry** — automatic summarization via engine and retry on upstream context-length errors
 - **Local Engine Lifecycle** — preload and unload local Ollama models with LRU eviction
-- **Graceful shutdown** — 5s grace period for in-flight requests, MCP client cleanup
+- **Graceful shutdown** — 30s grace period for in-flight requests, MCP client cleanup
 
 ### MCP Tool Integration
 - **Tool discovery** — connect to MCP servers for automatic tool injection

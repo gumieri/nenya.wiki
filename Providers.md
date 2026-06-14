@@ -50,6 +50,7 @@ When `format: "anthropic"`: request sent to provider's `FormatURLs["anthropic"]`
 | **Anthropic** | `anthropic` | ❌ | ✅ | ✅ | ✅ | ✅ |
 | **Gemini** | `bearer+x-goog` | ❌ | ✅ | ✅ | ✅ | ✅ |
 | **z.ai** | `bearer` | ✅ | ✅ | ✅ | ✅ | ✅ |
+| **z.ai Coding Plan** | `bearer` | ✅ | ✅ | ✅ | ✅ | ✅ |
 | **Ollama** | `none` | ❌ | ✅ | ✅ | ✅ | ❌ |
 | **OpenRouter** | `bearer` | ✅ | ✅ | ✅ | ✅ | ✅ |
 | **Azure** | `api-key` | ❌ | ✅ | ✅ | ✅ | ✅ |
@@ -66,7 +67,7 @@ When `format: "anthropic"`: request sent to provider's `FormatURLs["anthropic"]`
 | **NVIDIA** | `bearer` | ❌ | ❌ | ✅ | ❌ | ✅ |
 | **GitHub** | `bearer` | ❌ | ✅ | ✅ | ✅ | ✅ |
 | **Qwen** | `bearer` | ✅ | ❌ | ✅ | ✅ | ❌ |
-| **MiniMax** | `bearer` | ✅ | ❌ | ✅ | ✅ | ❌ |
+| **MiniMax** | `bearer` | ✅ | ✅ | ✅ | ✅ | ❌ |
 | **Moonshot** | `bearer` | ✅ | ✅ | ✅ | ✅ | ✅ |
 | **OpenCode Zen** | `bearer` | ✅ | ✅ | ✅ | ✅ | ✅ |
 
@@ -93,10 +94,26 @@ When `format: "anthropic"`: request sent to provider's `FormatURLs["anthropic"]`
 - 1M context, 384K max output
 
 ### z.ai (Zhipu)
-- Orphaned tool message removal, consecutive user message merging
+
+z.ai has two provider variants:
+
+| Variant | Provider Name | Endpoint URL |
+|---------|---------------|--------------|
+| **Standard** | `zai` | `https://api.z.ai/api/paas/v4/chat/completions` |
+| **Coding Plan** | `zai-coding-plan` | `https://api.z.ai/api/coding/paas/v4/chat/completions` |
+
+Both variants share the same `ZAIAdapter` at runtime, providing identical request sanitization and error classification. They differ only in endpoint URL.
+
+**Key differences from `zai`:**
+- `zai-coding-plan` does **not** include thinking mode auto-activation or model-specific temperature defaults at the spec level (no `SanitizeRequest` hook)
+- The validation endpoint (`/v1/models`) is shared between both variants
+
+**Request sanitization (both variants):**
+- Orphaned tool message removal
+- Consecutive user message merging
 - User bridge insertion between consecutive assistant messages
-- Thinking mode auto-activation for reasoning-capable models
-- Model-specific temperature defaults (GLM-4.6/4.7 → 1.0)
+- Thinking mode auto-activation for reasoning-capable models — **`zai` only**
+- Model-specific temperature defaults (GLM-4.6/4.7 → 1.0) — **`zai` only**
 
 ### OpenCode Zen
 - Multi-format gateway — Claude models auto-convert to Anthropic wire format
