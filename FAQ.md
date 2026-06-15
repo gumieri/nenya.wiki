@@ -16,7 +16,7 @@ No. Ollama is only needed for the optional content pipeline features (engine sum
 
 ## What's the difference between an agent and a model?
 
-A **model** is a specific LLM (e.g., `gemini-2.5-flash`, `deepseek-chat`). An **agent** is a named routing configuration that can reference multiple models in a fallback chain.
+A **model** is a specific LLM (e.g., `gemini-3-flash`, `deepseek-chat`). An **agent** is a named routing configuration that can reference multiple models in a fallback chain.
 
 When your client sends `model: "build"`, Nenya resolves the agent `build` and routes through its configured models, applying circuit breaker and fallback logic.
 

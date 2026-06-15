@@ -194,7 +194,7 @@ Configure Cursor to point at Nenya:
 1. Open Cursor Settings → Models → OpenAI-compatible
 2. Set **Base URL**: `http://localhost:8080/v1`
 3. Set **API key**: Your Nenya `client_token`
-4. Set **Model**: An agent name (e.g., `build`) or a specific model ID (e.g., `gemini-2.5-flash`)
+4. Set **Model**: An agent name (e.g., `build`) or a specific model ID (e.g., `gemini-3-flash`)
 
 ### Verify
 

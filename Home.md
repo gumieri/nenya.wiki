@@ -137,7 +137,7 @@ cat > config/config.json << 'EOF'
   "agents": {
     "default": {
       "strategy": "fallback",
-      "models": ["gemini-2.5-flash"]
+      "models": ["gemini-3-flash"]
     }
   }
 }

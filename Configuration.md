@@ -117,7 +117,7 @@ This lets you split configuration however makes sense for your deployment:
     },
     "build": {
       "strategy": "fallback",
-      "models": ["gemini-2.5-flash"]
+      "models": ["gemini-3-flash"]
     }
   }
 }
@@ -359,14 +359,14 @@ In-memory LRU cache for deterministic response caching. Responses are cached by 
   "agents": {
     "default": {
       "strategy": "fallback",
-      "models": ["gemini-2.5-flash", "deepseek-chat"]
+      "models": ["gemini-3-flash", "deepseek-chat"]
     },
     "build": {
       "strategy": "fallback",
       "cooldown_seconds": 60,
       "failure_threshold": 5,
       "models": [
-        "gemini-2.5-flash",
+        "gemini-3-flash",
         { "provider": "ollama", "model": "qwen2.5-coder:7b" }
       ]
     }
@@ -385,7 +385,7 @@ Models listed in the built-in **Model Registry** can be specified as plain strin
   "agents": {
     "build": {
       "strategy": "fallback",
-      "models": ["gemini-2.5-flash", "deepseek-reasoner"]
+      "models": ["gemini-3-flash", "deepseek-reasoner"]
     }
   }
 }
@@ -401,7 +401,7 @@ For custom or local models (not in the registry), or to override registry defaul
     "build": {
       "strategy": "fallback",
       "models": [
-        "gemini-2.5-flash",
+        "gemini-3-flash",
         {
           "provider": "ollama",
           "model": "qwen2.5-coder:7b",
@@ -648,7 +648,7 @@ Per-provider billing and quota tracking configuration for cost-aware routing.
 {
   "agents": {
     "my-agent": {
-      "models": ["gemini-2.5-flash"],
+      "models": ["gemini-3-flash"],
       "budget_limit_usd": 50.0
     }
   }

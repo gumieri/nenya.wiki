@@ -60,7 +60,7 @@ Client Request (model: "build")
         "auto_search": true,
         "auto_save": true
       },
-      "models": ["gemini-2.5-flash"]
+      "models": ["gemini-3-flash"]
     }
   }
 }

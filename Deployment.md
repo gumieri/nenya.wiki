@@ -219,7 +219,7 @@ curl http://localhost:8080/healthz
 # Test chat request
 curl -H "Authorization: Bearer $(jq -r '.client_token' /etc/nenya/secrets.json)" \
   -H "Content-Type: application/json" \
-  -d '{"model":"gemini-2.5-flash","messages":[{"role":"user","content":"Hello!"}]}' \
+  -d '{"model":"gemini-3-flash","messages":[{"role":"user","content":"Hello!"}]}' \
   http://localhost:8080/v1/chat/completions
 ```
 
@@ -246,7 +246,7 @@ cat > config/config.json << 'EOF'
   "agents": {
     "default": {
       "strategy": "fallback",
-      "models": ["gemini-2.5-flash"]
+      "models": ["gemini-3-flash"]
     }
   }
 }
@@ -416,7 +416,7 @@ kubectl create configmap nenya-config \
 
 # From literal
 kubectl create configmap nenya-config \
-  --from-literal=config.json='{"server":{"listen_addr":":8080"},"agents":{"default":{"strategy":"fallback","models":["gemini-2.5-flash"]}}}' \
+  --from-literal=config.json='{"server":{"listen_addr":":8080"},"agents":{"default":{"strategy":"fallback","models":["gemini-3-flash"]}}}' \
   -n nenya
 ```
 

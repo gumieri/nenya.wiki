@@ -76,7 +76,7 @@ Identity transform for request/response. Capability-based parameter stripping:
 
 ### GeminiAdapter
 
-- **Request**: Model name aliasing (e.g., `gemini-flash` → `gemini-2.5-flash`), orphaned tool_call cleanup (strips tool_calls missing `extra_content`/thought_signature plus their paired tool messages), thought_signature cache injection
+- **Request**: Model name aliasing (e.g., `gemini-flash` → `gemini-3-flash`), orphaned tool_call cleanup (strips tool_calls missing `extra_content`/thought_signature plus their paired tool messages), thought_signature cache injection
 - **Response**: Injects missing `index` field on `tool_calls[]`, caches `extra_content` for multi-turn
 - **Auth**: `bearer+x-goog`
 - **Error**: Gemini-specific retryable patterns (`resource_exhausted`, `quota exceeded`, `the response was blocked`, `content has no parts`)

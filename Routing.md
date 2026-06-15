@@ -79,7 +79,7 @@ When `routing_strategy` is `"balanced"`, billing weights are applied:
 {
   "agents": {
     "build": {
-      "models": ["gemini-2.5-flash", "deepseek-chat"],
+      "models": ["gemini-3-flash", "deepseek-chat"],
       "budget_limit_usd": 50.0
     }
   },

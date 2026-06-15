@@ -103,7 +103,7 @@ Providers can declare multiple format endpoints via `format_urls` in their regis
 - Whitespace-only content blocks trimmed (rejected by Anthropic API)
 
 ### Gemini
-- Model name aliasing (`gemini-flash` → `gemini-2.5-flash`)
+- Model name aliasing (`gemini-flash` → `gemini-3-flash`)
 - Orphaned tool_call cleanup + thought signature cache injection
 - Missing `index` field injected on `tool_calls[]`
 
