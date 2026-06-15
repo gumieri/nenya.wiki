@@ -6,7 +6,7 @@
 
 **Core Concepts**
 - [[Configuration]] — Config reference and examples
-- [[Providers]] — 22 providers, capabilities, special behaviors
+- [[Providers]] — 24 providers, capabilities, special behaviors
 - [[Routing]] — Latency-aware routing and fallback chains
 - [[Architecture]] — Package overview and request lifecycle
 - [[MCP Integration]] — MCP server integration
@@ -16,6 +16,11 @@
 - [[Secrets]] — Systemd credentials and container secrets
 - [[Model Discovery]] — Dynamic model catalog fetching
 - [[API Endpoints]] — Endpoint reference
+- [[Adapters]] — Provider adapter system
+- [[Billing]] — Billing-aware routing and quota tracking
+- [[Caching]] — Exact-match and semantic caching
+- [[Provider Capabilities]] — Service kinds matrix
+- [[Unknown MaxContext]] — Unknown context window behavior
 
 **Operations**
 - [[Demo]] — Test all pipeline tiers
