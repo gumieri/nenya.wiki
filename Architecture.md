@@ -14,7 +14,9 @@ Each layer may only import from layers to its left, preventing circular dependen
 | Package | Responsibility |
 |---------|---------------|
 | `cmd/nenya/` | Entry point, server bootstrap with graceful shutdown |
-| `config/` | Config types, JSON loading, model/provider registries, defaults, validation, engine reference resolution |
+| `internal/util/` | Shared utilities: overflow-safe integer arithmetic, ID generation, string formatting, error helpers, retry primitive (`DoWithRetry`) |
+| `internal/tiktoken/` | cl100k_base BPE token counter for prompt token estimation (zero external dependencies) |
+| `config/` | Configuration types, JSON loading, model/provider registries, defaults, validation, engine reference resolution |
 | `internal/infra/` | Structured logging, thought signature cache, Prometheus metrics, rate limiter, usage tracker, latency tracker (sorted-buffer median), response cache |
 | `internal/billing/` | Per-account spend tracking, quota polling, exhaustion detection, budget enforcement, and billing-aware routing |
 | `internal/discovery/` | Dynamic model catalog discovery, three-tier merge, per-provider response parsers |
@@ -24,8 +26,12 @@ Each layer may only import from layers to its left, preventing circular dependen
 | `internal/providers/` | Provider capability specs, per-provider sanitization, response transformers |
 | `internal/adapter/` | Provider adapter pattern: request mutation, auth injection, response mutation, error classification |
 | `internal/routing/` | Dynamic provider resolution, agent fallback chains, latency-aware reordering with jitter, upstream request transformation |
+| `internal/local/` | Local Ollama model lifecycle management: GPU load/unload, session tracking with LRU eviction, startup preloading |
 | `internal/mcp/` | MCP client: HTTP+SSE transport, tool discovery and execution |
 | `internal/gateway/` | NenyaGateway struct, HTTP client, token counting, MCP initialization |
+| `internal/auth/` | Authentication, RBAC enforcement with agent scoping and endpoint allowlists |
+| `internal/security/` | Secure memory: mlock-protected token storage, read-only sealing, core dump prevention |
+| `internal/version/` | Build metadata injection: version, commit, build time |
 | `internal/proxy/` | HTTP handlers, content pipeline, upstream forwarding with retry, SSE streaming, MCP multi-turn loop. `chat.go` decomposed in v0.6.0 into focused modules: `constants.go`, `embeddings.go`, `usage.go`, `responses.go`, `mcp_loop.go`, `response_writer.go`. |
 
 ## Request Lifecycle

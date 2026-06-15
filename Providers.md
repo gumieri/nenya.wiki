@@ -10,6 +10,7 @@ Providers with custom wire formats requiring request/response transformation:
 - **Anthropic** — Bidirectional OpenAI↔Anthropic format conversion
 - **Gemini** — Thought signature preservation, orphaned tool_call cleanup, model aliasing
 - **z.ai** — Orphaned tool message removal, user message merging
+- **z.ai Coding Plan** — Same ZAIAdapter, coding-specific endpoint
 ### Ollama
 - Local-first, optional auth
 - Conservative error classification
@@ -29,7 +30,7 @@ OpenAI-compatible with specific adjustments:
 ### Tier 3: Drop-in OpenAI-Compatible
 Zero-config integration:
 
-- **DeepSeek**, **Mistral**, **xAI**, **Groq**, **Together**, **SambaNova**, **Cerebras**, **NVIDIA**, **GitHub**, **Qwen**, **MiniMax**, **Moonshot**, **OpenCode Zen**
+- **DeepSeek**, **Mistral**, **xAI**, **Groq**, **Together**, **SambaNova**, **Cerebras**, **NVIDIA**, **GitHub**, **Qwen**, **MiniMax**, **Moonshot**, **OpenCode Zen**, **z.ai Coding Plan**
 
 ## Per-Model Wire Format (`format` attribute)
 
@@ -152,7 +153,7 @@ Providers support multiple API keys with LRU-based selection per model. Configur
 
 | Style | Header(s) | Used By |
 |-------|-----------|---------|
-| `bearer` | `Authorization: Bearer <key>` | Most OpenAI-compatible providers |
+| `bearer` | `Authorization: Bearer <key>` | OpenAI, DeepSeek, Groq, Together, SambaNova, Cerebras, GitHub, z.ai, z.ai Coding Plan, Mistral, xAI, Perplexity, Cohere, DeepInfra, Moonshot, Qwen, MiniMax |
 | `bearer+x-goog` | Both `Authorization: Bearer` + `x-goog-api-key` | Gemini |
 | `anthropic` | `x-api-key: <key>` + `anthropic-version: 2023-06-01` | Anthropic |
 | `azure` | `api-key: <key>` | Azure OpenAI |
