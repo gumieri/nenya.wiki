@@ -2,7 +2,7 @@
 
 A lightweight, zero-dependency AI API Gateway written in Go. Nenya sits between your AI coding clients and upstream LLM providers, adding secret redaction, context management, agent routing, and MCP tool integration — all with transparent SSE streaming. Security-hardened: non-root execution, mlock for secrets, seccomp + no-new-privileges.
 
-**Compatible with any provider that implements the OpenAI or Anthropic Chat Completions API.** For 22 providers we ship built-in adapters with specialized handling.
+**Compatible with any provider that implements the OpenAI or Anthropic Chat Completions API.** For 24 providers we ship built-in adapters with specialized handling.
 
 ![go-version](https://img.shields.io/badge/Go-1.26-00ADD8?logo=golang&logoColor=white) ![License](https:[REDACTED]=apache&logoColor=white) ![zero-deps](https://img.shields.io/badge/Dependencies-0-2EA043?logo=golang&logoColor=white)
 
@@ -10,7 +10,7 @@ A lightweight, zero-dependency AI API Gateway written in Go. Nenya sits between 
 
 ### Routing & Agents
 - **Config-driven provider registry** — add providers via JSON, zero code changes
-- **22 built-in providers** with specialized adapters for wire format differences
+- **24 built-in providers** with specialized adapters for wire format differences
 - **Dynamic model discovery** — fetches live model catalogs from providers at startup and on reload
 - **Model registry** — reference models by string shorthand with automatic provider/context resolution
 - **Multi-provider model resolution** — when a model exists in multiple providers, all are added to the agent's fallback chain
@@ -201,7 +201,7 @@ curl -H "Authorization: Bearer $(jq -r '.client_token' secrets/client.json)" \
 
 ### Core Concepts
 - [[Configuration]] — Full config reference with examples
-- [[Providers]] — All 22 providers, capabilities, and special behaviors
+- [[Providers]] — All 24 providers, capabilities, and special behaviors
 - [[Routing]] — Latency-aware routing and fallback chains
 - [[Architecture]] — Package overview, request lifecycle, circuit breaker
 - [[MCP Integration]] — Model Context Protocol server integration
@@ -211,6 +211,11 @@ curl -H "Authorization: Bearer $(jq -r '.client_token' secrets/client.json)" \
 - [[Passthrough Proxy]] — Raw provider endpoint proxying
 - [[Secrets]] — Systemd credentials, env var fallback, container/K8s deployment
 - [[Model Discovery]] — Dynamic model catalog fetching
+- [[Adapters]] — Provider adapter system
+- [[Billing]] — Billing-aware routing and quota tracking
+- [[Caching]] — Exact-match and semantic caching
+- [[Provider Capabilities]] — Service kinds matrix
+- [[Unknown MaxContext]] — Unknown context window behavior
 
 ### Operations
 - [[Demo]] — Step-by-step testing of all pipeline tiers
