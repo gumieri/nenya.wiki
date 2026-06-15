@@ -1,6 +1,6 @@
 # Disclaimer
 
-**Nenya AI Gateway** ("Nenya") is provided "as is" for educational and operational use.
+**Nenya AI Gateway** ("Nenya") is provided "as is" for educational and operational use. By using this software, you acknowledge and agree to the following terms.
 
 ## 1. Best-Effort Security — Not a Guarantee
 
@@ -45,7 +45,9 @@ Nenya is designed to **reduce risk**, not eliminate it. The safest deployment is
 
 ## 4. AI-Assisted Development
 
-This project was rapidly prototyped and built in collaboration with AI engineering tools. Every line of code has been reviewed, tested, and validated by the maintainer. AI tools accelerated the development process; they did not replace human engineering judgment, architectural decisions, or accountability for the final product.
+This project was rapidly prototyped and built in collaboration with AI engineering tools. We proudly embrace the modern era of AI-assisted software development — the same paradigm that Nenya itself is designed to make safer.
+
+Every line of code has been reviewed, tested, and validated by the maintainer. AI tools accelerated the development process; they did not replace human engineering judgment, architectural decisions, or accountability for the final product.
 
 ---
 
