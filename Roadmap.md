@@ -25,13 +25,25 @@ Batch API (`/v1/batches`): submit, check status, cancel, retrieve results.
 ### OpenAPI Specification 🔜 *Planned*
 Auto-generated spec served at `/openapi.json`.
 
- ## Intelligence & Routing
+  ## Intelligence & Routing
 
 ### Model Discovery ✅ *Completed*
 Dynamic fetch of `/v1/models` from providers at startup and on reload.
 
-### Semantic Caching 🔜 *Planned*
+### Semantic Caching ✅ *Completed*
 Vector-based caching using local embeddings and cosine similarity (zero-dep, in-memory).
+
+### Interceptor Chain ✅ *Completed*
+Priority-ordered pipeline (regex redaction, entropy filtering, TF-IDF relevance scoring, engine summarization) with per-step metrics.
+
+### TF-IDF Relevance Pruning ✅ *Completed*
+Relevance-scored content block retention for IDE clients when `tfidf_query_source` is configured.
+
+### Context-Limit Auto-Retry ✅ *Completed*
+Automatic summarization via engine and retry on upstream context-length errors.
+
+### Local Engine Lifecycle ✅ *Completed*
+Preload and unload local Ollama models with LRU eviction.
 
 ### Auto-Fallback Intelligence 🔜 *Planned*
 Elo rank-based fallback with capability overlap scoring.
@@ -49,9 +61,6 @@ Multi-account provider selection with per-account spend/exhaustion/quota trackin
 
 ### Quota Fetcher ✅ *Completed*
 Per-provider quota polling with multiple sources (API, headers, none), exponential backoff with jitter, and configurable timeouts.
-
-### Semantic Caching 🔜 *Planned*
-Vector-based caching using local embeddings and cosine similarity (zero-dep, in-memory).
 
 ## Admin API (for External Dashboard)
 
