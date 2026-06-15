@@ -807,3 +807,73 @@ The engine configuration was moved from a separate `ollama` section into the bou
 - [[Model Discovery]] — Dynamic model catalog fetching
 - [[Secrets]] — Secrets format
 - [[Architecture]] — Request lifecycle and pipeline order
+
+## Model Reference Table
+
+The following table lists all models in the built-in registry with context windows, output limits, and pricing:
+
+| Model | Provider | Context | Max Output | Input ($/1M) | Output ($/1M) |
+|-------|----------|---------|------------|--------------|---------------|
+| `glm-4.6v-flash` | zai | 200,000 | 128,000 | $0.10/M | $0.10/M |
+| `glm-4.6v-flashx` | zai | 200,000 | 128,000 | $0.10/M | $0.10/M |
+| `glm-4-32b-0414-128k` | zai | 128,000 | 16,000 | $0.50/M | $2.00/M |
+| `nemotron-3-super` | nvidia_free | 4,000 | 1,024 | $0.10/M | $0.10/M |
+| `qwen-3.6-plus` | qwen_free | 8,000 | 8,192 | $0.10/M | $0.10/M |
+| `minimax-m2.5` | minimax_free | 8,000 | 4,096 | $0.10/M | $0.10/M |
+| `llama-3.3-70b-versatile` | groq | 131,072 | 8,192 | $0.59/M | $0.79/M |
+| `mixtral-8x7b-32768` | groq | 32,768 | 8,192 | $0.27/M | $0.27/M |
+| `llama-3.1-405b-instruct` | sambanova | 128,000 | 4,096 | $0.10/M | $0.10/M |
+| `llama-3.3-70b` | cerebras | 8,192 | 8,192 | $0.10/M | $0.10/M |
+| `gpt-4o` | github | 8,000 | 4,096 | $2.50/M | $10.00/M |
+| `phi-3.5-mini-instruct` | github | 128,000 | 4,096 | $0.10/M | $0.10/M |
+| `qwen2.5-72b-turbo` | together | 32,768 | 4,096 | $0.90/M | $0.90/M |
+| `claude-opus-4-5` | anthropic | 200,000 | 64,000 | $5.00/M | $25.00/M |
+| `claude-opus-4-0` | anthropic | 200,000 | 32,000 | $15.00/M | $75.00/M |
+| `claude-sonnet-4-5` | anthropic | 200,000 | 64,000 | $3.00/M | $15.00/M |
+| `claude-sonnet-4-0` | anthropic | 200,000 | 64,000 | $3.00/M | $15.00/M |
+| `claude-haiku-4-5` | anthropic | 200,000 | 64,000 | $1.00/M | $5.00/M |
+| `claude-3-7-sonnet-20250219` | anthropic | 128,000 | 8,192 | $3.00/M | $15.00/M |
+| `claude-3-5-sonnet-20241022` | anthropic | 200,000 | 64,000 | $3.00/M | $15.00/M |
+| `claude-3-5-haiku-latest` | anthropic | 200,000 | 8,192 | $0.25/M | $1.25/M |
+| `mistral-large-latest` | mistral | 256,000 | 262,144 | $4.00/M | $12.00/M |
+| `mistral-small-latest` | mistral | 256,000 | 256,000 | $0.20/M | $0.60/M |
+| `mistral-medium-latest` | mistral | 256,000 | 16,384 | $2.70/M | $8.10/M |
+| `codestral-latest` | mistral | 128,000 | 4,096 | $0.30/M | $0.30/M |
+| `devstral-medium-latest` | mistral | 256,000 | 262,144 | $0.20/M | $0.60/M |
+| `magistral-medium-latest` | mistral | 128,000 | 16,384 | $2.50/M | $7.50/M |
+| `pixtral-large-latest` | mistral | 128,000 | 128,000 | $0.20/M | $0.60/M |
+| `grok-4` | xai | 256,000 | 64,000 | $5.00/M | $15.00/M |
+| `grok-4-fast` | xai | 2,000,000 | 32,000 | $0.50/M | $5.00/M |
+| `grok-3` | xai | 131,072 | 8,192 | $3.00/M | $12.00/M |
+| `grok-3-fast` | xai | 131,072 | 8,192 | $0.50/M | $5.00/M |
+| `grok-3-mini` | xai | 131,072 | 8,192 | $0.50/M | $5.00/M |
+| `sonar-pro` | perplexity | 200,000 | 8,192 | $3.00/M | $15.00/M |
+| `sonar-reasoning-pro` | perplexity | 128,000 | 4,096 | $2.00/M | $8.00/M |
+| `sonar-deep-research` | perplexity | 128,000 | 32,768 | $2.00/M | $8.00/M |
+| `sonar` | perplexity | 128,000 | 4,096 | $1.00/M | $1.00/M |
+| `qwen3.5-plus` | zen | 131,072 | 8,192 | — | — |
+| `minimax-m2.7` | zen | 200,000 | 8,192 | — | — |
+| `minimax-m2.5-free` | zen | 200,000 | 8,192 | — | — |
+| `kimi-k2.6` | zen | 262,144 | 65,536 | — | — |
+| `kimi-k2.5` | zen | 131,072 | 32,768 | — | — |
+| `big-pickle` | zen | 200,000 | 8,192 | — | — |
+| `ling-2.6-flash-free` | zen | 200,000 | 8,192 | — | — |
+| `hy3-preview-free` | zen | 131,072 | 8,192 | — | — |
+| `nemotron-3-super-free` | zen | 4,000 | 1,024 | — | — |
+| `gpt-5-nano` | zen | 200,000 | 8,192 | — | — |
+| `claude-opus-4-1-20250805` | anthropic | 200,000 | 32,000 | $15.00/M | $75.00/M |
+| `gemini-3.5-flash` | gemini | 1,048,576 | 65,536 | $0.075/M | $0.30/M |
+| `gemini-2.5-pro` | gemini | 1,048,576 | 65,536 | $1.25/M | $10.00/M |
+| `gemini-3.1-pro-preview` | gemini | 1,048,576 | 65,536 | $2.00/M | $15.00/M |
+| `gpt-5.2` | openai | 400,000 | 128,000 | — | — |
+| `gpt-5.3-codex` | openai | 400,000 | 128,000 | — | — |
+| `gpt-5.3-codex-spark` | openai | 128,000 | 128,000 | — | — |
+| `gpt-5.4` | openai | 1,050,000 | 128,000 | — | — |
+| `gpt-5.4-mini` | openai | 400,000 | 128,000 | — | — |
+| `gpt-5.5` | openai | 272,000 | 128,000 | — | — |
+| `codex-auto-review` | openai | 272,000 | 128,000 | — | — |
+| `kimi-k2-thinking` | zen | 131,072 | 32,768 | — | — |
+| `kimi-k2` | moonshot | 131,072 | 32,768 | — | — |
+| `claude-opus-4-7` | anthropic | 1,000,000 | 128,000 | $5.00/M | $25.00/M |
+| `claude-opus-4-6` | anthropic | 1,000,000 | 128,000 | $5.00/M | $25.00/M |
+| `claude-sonnet-4-6` | anthropic | 200,000 | 64,000 | $3.00/M | $15.00/M |
