@@ -277,22 +277,122 @@ When `debug.pprof_enabled` is `true` (default: `false`):
 
 **Security**: All pprof endpoints require auth. **Not recommended for production.**
 
+## Engine Reference System
+
+Both `bouncer.engine` and `window.engine` use the `EngineRef` type which supports two JSON forms:
+
+| Form | Syntax | Resolution |
+|------|--------|------------|
+| Agent reference | `"engine": "agent-name"` | Looks up `agents["agent-name"]`, builds one `EngineTarget` per model in the agent's model list |
+| Inline object | `"engine": {"provider": "...", "model": "..."}` | Single `EngineTarget` using the specified provider/model |
+
+Resolution happens once at config load time. The resolved `[]EngineTarget` slices are cached on the `EngineRef` struct — zero per-request overhead.
+
+### `CallEngineChain`
+
+`internal/pipeline/engine.go` implements `CallEngineChain` which iterates the target list:
+1. For each target, selects the appropriate HTTP client (regular vs Ollama) based on provider `ApiFormat`
+2. Applies per-target timeout from `EngineConfig.TimeoutSeconds` (falls back to provider's `timeout_seconds`, then hard default 60)
+3. On failure, logs a structured warning and tries the next target
+4. Returns on first success; on all failures, returns the last error
+
+## MCP Multi-Turn Tool Call Flow
+
+When an agent has MCP servers configured, the LLM may respond with `tool_calls` targeting MCP tools:
+
+```
+Request with MCP tools injected
+  │
+  ├─ Buffer entire SSE response (no streaming to client yet)
+  ├─ Parse response for tool_calls
+  ├─ Reconstruct assistant message (with content or tool_calls) from buffered SSE
+  ├─ No tool_calls → replay buffered response to client, done
+  ├─ Only client tool_calls → replay to client, done
+  └─ Has MCP tool_calls:
+      ├─ Execute MCP tool calls in parallel
+      ├─ Append assistant message + tool results to messages
+      └─ Re-send to upstream (loop up to max_iterations)
+```
+
+**Buffered mode**: When MCP tools are present, responses are buffered in memory rather than streamed to the client. This allows inspection for tool calls before the client sees anything. The final response (with no tool calls) is replayed as a complete SSE stream.
+
+**Tool name namespacing**: MCP tools are injected with the pattern `server__tool` (e.g., `mempalace__mempalace_search`). Non-MCP tool calls pass through unmodified.
+
+**Mixed tool calls**: If the LLM calls both MCP and client tools in the same response, MCP tools are resolved first and the entire response is re-sent.
+
+## Latency Tracker
+
+`infra.LatencyTracker` tracks per-model response times for latency-aware routing. When `context.auto_reorder_by_latency` is enabled, targets are sorted by historical median latency (fastest first).
+
+**Sorted buffer**: Samples are maintained in sorted order via incremental binary-search insertion — O(n) per `Record()` instead of O(n log n) full sort. The median is a direct index lookup (`buf[len/2]`).
+
+**Sliding window**: At most 100 samples per model/provider key. When the buffer overflows, the oldest sample is dropped. Stale entries (no updates for 1 hour) are evicted on each `Record()` call.
+
+**Jitter**: ±5% random jitter applied to median latencies before comparison to prevent thundering herd. The jitter function is injectable for deterministic testing.
+
+## Empty-Stream Detection
+
+When an upstream provider returns `200 OK` with a zero-byte body, the SSE stream completes without any data events. If `governance.empty_stream_as_error` is enabled (default: `true`), Nenya treats this as a failure:
+
+1. **Detection** — After `copyStream` completes, zero bytes with no error signals an empty stream
+2. **SSE Error Payload** — An SSE error chunk is emitted: `{"error":{"code":"empty_response","message":"empty upstream SSE"}}`
+3. **Metrics** — Counter `nenya_empty_stream_total{model,provider}` is incremented
+4. **Circuit Breaker** — The failure is recorded, contributing to cooldown
+
+When disabled, empty streams are treated as successful responses (backward compatibility).
+
 ## Graceful Degradation
 
-- **Best-effort pipeline**: Any pipeline failure logs a warning and forwards the original payload
-- **Skip on engine failure**: When Ollama is down, requests proceed without summarization
-- **Exhaustive fallback**: Non-retryable errors from one provider still try the next
-- **Client disconnect cleanup**: Aborts upstream connection, 5s goroutine timeout
-- **Empty-stream detection**: Zero-byte responses treated as errors (configurable)
-- **MCP degradation**: Unreachable MCP servers are skipped; tool calls timeout at 30s
+Nenya is designed to never break the flow between AI coding clients and upstream providers.
+
+### Best-Effort Content Pipeline
+
+The entire content pipeline (prefix cache, redaction, compaction, tool call pruning, thought pruning, window, TF-IDF truncation, engine interception) runs as best-effort. Any failure is logged as a warning and the request proceeds with the original payload. No pipeline error results in an HTTP 500 to the client.
+
+### Skip on Engine Failure
+
+When `bouncer.fail_open` is `true` (default):
+- **Soft limit** (Tier 2): Engine summarization fails → original payload forwarded unchanged
+- **Hard limit** (Tier 3): Engine summarization fails → original payload forwarded unchanged (not truncated)
+
+### Exhaustive Fallback
+
+For agents with multiple models in a fallback chain, non-retryable errors from one provider still try the next provider before returning an error to the client.
+
+### Client Disconnect Cleanup
+
+When a client disconnects during SSE streaming, the upstream connection is aborted and a 5-second timeout ensures the stream copy goroutine doesn't leak indefinitely.
+
+### MCP Graceful Degradation
+
+MCP integration follows the same best-effort philosophy:
+- **Server unreachable**: Tools from that server are not injected; a warning is logged
+- **Timeout**: Each MCP tool call has a 30s timeout (configurable per-server)
+- **Max iterations**: The MCP multi-turn loop has a configurable max iteration count (default: 10)
 
 ## IDE Compatibility
 
-Nenya detects IDE clients via `User-Agent` and adapts the pipeline:
-- **Text compaction**: Skipped entirely for IDEs (preserves whitespace/line refs)
-- **Tool call pruning**: Skipped for IDEs
-- **Truncation**: Code-boundary-aware (snaps to blank-line boundaries)
-- **Engine summarization**: Code-preserving prompt (never restructures code)
+Nenya detects IDE clients (Cursor, OpenCode) via `User-Agent` header inspection and adapts the content pipeline to preserve code structure.
+
+### Client Classification
+
+`ClassifyClient(headers http.Header)` returns `ClientProfile{IsIDE, ClientName}`. Inspects multiple headers (`User-Agent`, `Editor-Version`, `Editor-Plugin-Version`). Detection patterns are extensible via the `clientPatterns` registry.
+
+### IDE-Aware Pipeline Behavior
+
+| Stage | Non-IDE Clients | IDE Clients |
+|-------|----------------|-------------|
+| **Secret redaction** | Regex on entire text | Same — redacts unconditionally including inside code fences |
+| **Text compaction** | Collapse blank lines, trim whitespace | **Skipped entirely** — preserves whitespace and line references |
+| **Tool call pruning** | Compact old assistant+tool pairs | **Skipped entirely** — preserves full tool context for IDE agents |
+| **Thought pruning** | Strip `<think>` reasoning blocks | Same — reasoning tokens stripped from assistant history |
+| **Truncation** | Character-boundary middle-out | `TruncateMiddleOutCodeAware` — snaps cuts to blank-line boundaries |
+| **TF-IDF Truncation** | Same as IDE | Same — splits into blocks, scores by relevance |
+| **Engine summarization** | Generic privacy filter prompt | Code-preserving prompt — only redacts secrets, never restructures code |
+
+### Code Fence Detection
+
+`DetectCodeFences(text)` returns `CodeSpan` entries for markdown fenced code blocks (`` ``` ``). Used by code-boundary-aware truncation and summarization to avoid cutting inside code blocks.
 
 ## See Also
 
