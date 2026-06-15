@@ -14,10 +14,10 @@ If the engine is unreachable, Nenya logs a warning and forwards the request unch
 
 1. Verify the `client_token` in secrets matches the `Authorization: Bearer` header
 2. Ensure upstream API keys are valid and have sufficient quota
-3. Check that the secrets file is readable by the service user:
+3. Check that the secrets files are readable by the service user:
    ```bash
-   ls -la /etc/nenya/secrets.json
-   chmod 600 /etc/nenya/secrets.json
+   ls -la /etc/nenya/secrets.d/*.json
+   chmod 600 /etc/nenya/secrets.d/*.json
    ```
 
 ## Rate Limiting
