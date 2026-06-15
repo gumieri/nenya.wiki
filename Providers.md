@@ -34,43 +34,62 @@ Zero-config integration:
 
 ## Per-Model Wire Format (`format` attribute)
 
-Models can declare a `format` field that controls request body conversion, URL routing, and SSE response transformation independently of the provider:
+Nenya supports the `format` attribute on model entries, enabling per-model wire format routing independent of the provider. This is useful for multi-format gateways like OpenCode Zen that serve models from different API families through a single provider endpoint.
 
-| Format | Description |
-|--------|-------------|
-| `"openai"` (default) | OpenAI Chat Completions + standard SSE |
-| `"anthropic"` | Full OpenAI → Anthropic Messages API conversion (body + SSE) |
-| `"gemini"` | URL routing only (body/SSE handled by Gemini adapter) |
+| Format | Description | Request Body | Response SSE |
+|--------|-------------|--------------|--------------|
+| `"openai"` (default) | OpenAI Chat Completions + standard SSE | Passthrough | Passthrough |
+| `"anthropic"` | Anthropic Messages API | OpenAI → Anthropic conversion | Anthropic → OpenAI conversion |
+| `"gemini"` | Gemini API | URL routing only | See note |
 
-When `format: "anthropic"`: request sent to provider's `FormatURLs["anthropic"]`, body auto-converted, Anthropic SSE events converted to OpenAI format.
+> Gemini format conversion is handled by the existing Gemini provider adapter. Setting `format: "gemini"` on a model only affects URL routing (selects the Gemini endpoint from `FormatURLs["gemini"]`).
+
+When a model has `format: "anthropic"`:
+1. **URL routing**: The request is sent to the provider's `FormatURLs["anthropic"]` endpoint
+2. **Body conversion**: The OpenAI-format request is automatically converted to Anthropic Messages API format
+3. **Response transformation**: Anthropic SSE events are converted to OpenAI SSE format
+
+Providers can declare multiple format endpoints via `format_urls` in their registry entry:
+```json
+{
+  "providers": {
+    "zen": {
+      "url": "https://opencode.ai/zen/v1/chat/completions",
+      "format_urls": {
+        "anthropic": "https://opencode.ai/zen/v1/messages"
+      }
+    }
+  }
+}
+```
 
 ## Provider Reference Table
 
-| Provider | Auth | Stream Options | Auto Tool Choice | Tool Calls | Reasoning | Vision |
-|----------|------|----------------|------------------|------------|-----------|--------|
-| **Anthropic** | `anthropic` | ❌ | ✅ | ✅ | ✅ | ✅ |
-| **Gemini** | `bearer+x-goog` | ❌ | ✅ | ✅ | ✅ | ✅ |
-| **z.ai** | `bearer` | ✅ | ✅ | ✅ | ✅ | ✅ |
-| **z.ai Coding Plan** | `bearer` | ✅ | ✅ | ✅ | ✅ | ✅ |
-| **Ollama** | `none` | ❌ | ✅ | ✅ | ✅ | ❌ |
-| **OpenRouter** | `bearer` | ✅ | ✅ | ✅ | ✅ | ✅ |
-| **Azure** | `api-key` | ❌ | ✅ | ✅ | ✅ | ✅ |
-| **Perplexity** | `bearer` | ❌ | ❌ | ❌ | ❌ | ✅ |
-| **Cohere** | `bearer` | ❌ | ✅ | ✅ | ❌ | ✅ |
-| **DeepInfra** | `bearer` | ❌ | ✅ | ✅ | ❌ | ✅ |
-| **DeepSeek** | `bearer` | ✅ | ✅ | ✅ | ✅ | ❌ |
-| **Mistral** | `bearer` | ❌ | ✅ | ✅ | ✅ | ✅ |
-| **xAI** | `bearer` | ✅ | ✅ | ✅ | ✅ | ✅ |
-| **Groq** | `bearer` | ✅ | ✅ | ✅ | ✅ | ✅ |
-| **Together** | `bearer` | ❌ | ✅ | ❌ | ✅ | ✅ |
-| **SambaNova** | `bearer` | ✅ | ✅ | ✅ | ✅ | ✅ |
-| **Cerebras** | `bearer` | ✅ | ✅ | ✅ | ✅ | ❌ |
-| **NVIDIA** | `bearer` | ❌ | ❌ | ✅ | ❌ | ✅ |
-| **GitHub** | `bearer` | ❌ | ✅ | ✅ | ✅ | ✅ |
-| **Qwen** | `bearer` | ✅ | ❌ | ✅ | ✅ | ❌ |
-| **MiniMax** | `bearer` | ✅ | ✅ | ✅ | ✅ | ❌ |
-| **Moonshot** | `bearer` | ✅ | ✅ | ✅ | ✅ | ✅ |
-| **OpenCode Zen** | `bearer` | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Provider | Auth | Stream Options | Auto Tool Choice | Content Arrays | Tool Calls | Reasoning | Vision |
+|----------|------|----------------|------------------|----------------|------------|-----------|--------|
+| **Anthropic** | `anthropic` | ❌ | ✅ | ❌ | ✅ | ✅ | ✅ |
+| **Gemini** | `bearer+x-goog` | ❌ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| **z.ai** | `bearer` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| **z.ai Coding Plan** | `bearer` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| **Ollama** | `none` | ❌ | ✅ | ❌ | ✅ | ✅ | ❌ |
+| **OpenRouter** | `bearer` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| **Azure** | `api-key` | ❌ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| **Perplexity** | `bearer` | ❌ | ❌ | ✅ | ❌ | ❌ | ✅ |
+| **Cohere** | `bearer` | ❌ | ✅ | ✅ | ✅ | ❌ | ✅ |
+| **DeepInfra** | `bearer` | ❌ | ✅ | ✅ | ✅ | ❌ | ✅ |
+| **DeepSeek** | `bearer` | ✅ | ✅ | ✅ | ✅ | ✅ | ❌ |
+| **Mistral** | `bearer` | ❌ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| **xAI** | `bearer` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| **Groq** | `bearer` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| **Together** | `bearer` | ❌ | ✅ | ✅ | ❌ | ✅ | ✅ |
+| **SambaNova** | `bearer` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| **Cerebras** | `bearer` | ✅ | ✅ | ✅ | ✅ | ✅ | ❌ |
+| **NVIDIA** | `bearer` | ❌ | ❌ | ✅ | ✅ | ❌ | ✅ |
+| **GitHub** | `bearer` | ❌ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| **Qwen** | `bearer` | ✅ | ❌ | ✅ | ✅ | ✅ | ❌ |
+| **MiniMax** | `bearer` | ✅ | ✅ | ✅ | ✅ | ✅ | ❌ |
+| **Moonshot** | `bearer` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| **OpenCode Zen** | `bearer` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 
 > Wire format capabilities are **model-level** — inferred dynamically via `discovery.InferCapabilities()` from the model ID.
 
@@ -145,9 +164,78 @@ Both variants share the same `ZAIAdapter` at runtime, providing identical reques
 
 For providers with different wire formats (Bedrock, Vertex, Cohere v1), create a new adapter file implementing `ProviderAdapter` and register it.
 
-## Multi-Account Keys
+## Multi-Account Key Selection
 
-Providers support multiple API keys with LRU-based selection per model. Configured via `provider_keys` in secrets with account arrays. See [[Configuration]] for details.
+Providers support multiple API keys with **LRU-based selection per model**. When a provider is configured with multiple accounts, the gateway selects the least-recently-used key for each model, distributing load and providing automatic failover on rate limits or errors.
+
+Configured via the `accounts` field in provider config (not `provider_keys` in secrets):
+
+```json
+{
+  "providers": {
+    "openai": {
+      "accounts": [
+        {"id": "acct-1", "type": "apikey", "credential": "sk-..."},
+        {"id": "acct-2", "type": "apikey", "credential": "sk-..."}
+      ]
+    }
+  }
+}
+```
+
+Key behaviors:
+- **LRU rotation**: The account used longest ago is selected first
+- **Per-model tracking**: Selection is independent per model
+- **Error classification**: Rate-limited accounts are cooled down, not retried
+- **Exponential backoff**: Accounts with persistent errors get progressively longer cooldowns
+- **Graceful degradation**: Falls back to legacy `provider_keys` path when no accounts configured.
+
+## Capabilities Architecture
+
+Nenya uses a two-layer capabilities system:
+
+### Provider-Level: Service Kinds
+
+Each provider declares which endpoint types it supports via `ProviderSpec.ServiceKinds`:
+
+| Service Kind | Endpoint |
+|-------------|----------|
+| `ServiceKindLLM` | `/v1/chat/completions` |
+| `ServiceKindEmbedding` | `/v1/embeddings` |
+| `ServiceKindTTS` | `/v1/audio/speech` |
+| `ServiceKindSTT` | `/v1/audio/transcriptions` |
+| `ServiceKindImage` | `/v1/images/generations` |
+| `ServiceKindRerank` | `/v1/rerank` |
+
+### Model-Level: Wire Format Capabilities
+
+Model-specific features are inferred dynamically from model IDs via `discovery.InferCapabilities()` and stored in `ModelMetadata`:
+
+| Capability | Description |
+|------------|-------------|
+| `CapToolCalls` | Model supports function/tool calling |
+| `CapReasoning` | Model returns reasoning tokens (`reasoning_content` field) |
+| `CapVision` | Model accepts image inputs |
+| `CapAudio` | Model supports audio (TTS/STT endpoints) |
+| `CapContentArrays` | Model supports complex content arrays |
+| `CapStreamOptions` | Model supports `stream_options.include_usage` |
+| `CapAutoToolChoice` | Model supports `tool_choice: "auto"` |
+
+These are used for routing decisions, request sanitization, fallback scoring, and `/v1/models` metadata.
+
+## Model Discovery Support
+
+Nenya automatically fetches model catalogs from configured providers at startup and on SIGHUP reload:
+
+| Provider | Discovery Support | Endpoint | Response Format |
+|----------|-------------------|----------|-----------------|
+| **Anthropic** | Full | `api.anthropic.com/v1/models` | `{"data": [{"id": "..."}]}` |
+| **Gemini** | Full | `generativelanguage.googleapis.com/v1beta/models` | `{"models": [{"name": "models/...", "inputTokenLimit": ...}]}` |
+| **Ollama** | Full | `127.0.0.1:11434/api/tags` | `{"models": [{"name": "..."}]}` |
+| **OpenAI-compatible** | Full | `{provider_url}/v1/models` | `{"data": [{"id": "..."}]}` |
+| **Others** | Default | Derived from chat endpoint | OpenAI format fallback |
+
+Models are merged with the static registry using three-tier priority (config overrides > discovered > static).
 
 ## Auth Styles Reference
 
