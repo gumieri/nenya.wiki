@@ -307,17 +307,6 @@ The structured `reasoning_content` field is **not** stripped by thought pruning.
 
 Uses `strings.Index` (not regex) for zero-allocation scanning of large payloads.
 
-### Prefix Cache
-
-Optimizations to improve upstream provider prefix cache hit rates by stabilizing the prompt structure.
-
-| Field | Default | Description |
-|-------|---------|-------------|
-| `enabled` | `true` (auto) | Master toggle. Auto-enabled when any sub-field is explicitly set to `true`. |
-| `pin_system_first` | `true` | Reorder all `system` role messages to the top of the messages array |
-| `stable_tools` | `true` | Sort `tools[]` array by `function.name` for deterministic ordering |
-| `skip_redaction_on_system` | `true` | Skip Tier-0 regex redaction on system messages to preserve prefix byte-identity |
-
 ### Window
 
 Sliding window conversation compaction for long conversations. When the estimated token count exceeds `max_context * trigger_ratio`, older messages are summarized (or truncated) and replaced with a single system summary message.
@@ -363,63 +352,6 @@ In-memory LRU cache for deterministic response caching. Responses are cached by 
 |-------|---------|-------------|
 | `pprof_enabled` | `false` | Enable Go pprof endpoints at `/debug/pprof/`. Requires auth. |
 
-```json
-{
-  "debug": {
-    "pprof_enabled": false
-  }
-}
-```
-
-| Field | Default | Description |
-|-------|---------|-------------|
-| `pprof_enabled` | `false` | Enable Go pprof endpoints at `/debug/pprof/`. Requires auth. |
-
-### Bouncer (Secret Redaction)
-
-```json
-{
-  "bouncer": {
-    "redact_preset": "credentials",
-    "redact_patterns": ["..."],
-    "redaction_label": "[REDACTED]",
-    "fail_open": true,
-    "entropy_enabled": false,
-    "entropy_threshold": 4.5,
-    "entropy_min_token": 20,
-    "engine": {
-      "provider": "ollama",
-      "model": "qwen2.5-coder:7b"
-    }
-  }
-}
-```
-
-The bouncer implements a 3-tier pipeline:
-- **Tier 1** (pass-through): content below calculated soft limit
-- **Tier 2** (engine summarization): content between soft and hard limit
-- **Tier 3** (truncation + engine): content above hard limit. Uses middle-out or TF-IDF strategy.
-
-Engine supports two forms: **agent reference** (`"engine": "summarizer"`) or **inline object** (`{"provider": "...", "model": "..."}`).
-
-### Compaction
-
-Text compaction applied to all message content (both string and multi-part content arrays).
-
-| Field | Type | Default | Description |
-|-------|------|---------|-------------|
-| `enabled` | bool | `true` (auto) | Master toggle. Auto-enabled when any sub-field is explicitly set to `true`. |
-| `normalize_line_endings` | bool | `true` | Convert CRLF to LF |
-| `trim_trailing_whitespace` | bool | `true` | Remove trailing spaces/tabs from each line |
-| `collapse_blank_lines` | bool | `true` | Collapse runs of 3+ blank lines to max 2 |
-| `compaction_preset` | string | `""` | Compaction preset: `"aggressive"` (all features), `"balanced"` (whitespace + JSON minify), or `"minimal"` (disabled). |
-| `json_minify` | bool | `true` | Minify the final JSON body with `json.Compact` |
-| `prune_stale_tools` | bool | `false` | Compact old assistant+tool response pairs into summary placeholders |
-| `tool_protection_window` | int | `4` | Number of most recent messages to protect from tool call pruning |
-| `prune_thoughts` | bool | `false` | Strip reasoning blocks from assistant messages to save context tokens |
-
-Compaction runs after redaction, before engine interception. JSON minify runs at the very end of the pipeline.
-
 ### Agents
 
 ```json
@@ -442,7 +374,7 @@ Compaction runs after redaction, before engine interception. JSON minify runs at
 }
 ```
 
-Model entries support flexible selectors: plain strings (registry lookup), objects with `provider`+`model`, or regex patterns (`provider_rgx`/`model_rgx`) for dynamic catalog expansion.
+Model entries support flexible selectors: plain strings (registry lookup), objects with `provider`+`model`, or regex patterns (`provider_rgx`/`model_rgx`) for dynamic catalog expansion. See [Model Selector Syntax](#model-selector-syntax) for the full syntax reference.
 
 #### Model Shorthand
 
@@ -453,10 +385,7 @@ Models listed in the built-in **Model Registry** can be specified as plain strin
   "agents": {
     "build": {
       "strategy": "fallback",
-      "models": [
-        "gemini-2.5-flash",
-        "deepseek-reasoner"
-      ]
+      "models": ["gemini-2.5-flash", "deepseek-reasoner"]
     }
   }
 }
@@ -495,47 +424,19 @@ Both styles can be mixed in the same `models` array.
 
 #### Model Selector Syntax
 
-Model entries support flexible selectors that expand at runtime against the discovery catalog. You can select models by provider name, model name, or regex patterns — in any combination:
+Model entries support flexible selectors that expand at runtime against the discovery catalog:
 
 ```json
 {
   "agents": {
-    "all-deepseek": {
-      "models": [
-        { "provider": "deepseek" }
-      ]
-    },
-    "all-claude-opus": {
-      "models": [
-        { "model": "claude-opus" }
-      ]
-    },
-    "zen-reasoning": {
-      "models": [
-        {
-          "provider_rgx": "zen",
-          "model_rgx": ".*-reasoner"
-        }
-      ]
-    }
+    "all-deepseek": { "models": [{ "provider": "deepseek" }] },
+    "all-claude-opus": { "models": [{ "model": "claude-opus" }] },
+    "zen-reasoning": { "models": [{ "provider_rgx": "zen", "model_rgx": ".*-reasoner" }] }
   }
 }
 ```
 
-**Precedence table** (for mixed selector patterns):
-
-| Selector | Priority |
-|----------|----------|
-| Exact `provider` + `model` | 1 (highest) |
-| Exact `provider` + `model_rgx` | 2 |
-| Exact `provider_rgx` + exact `model` | 3 |
-| Exact `provider` | 4 (all models from provider) |
-| Exact `model` | 5 (all providers with this model) |
-| `provider_rgx` + `model_rgx` | 6 (both patterns) |
-| Exact `provider_rgx` | 7 |
-| Exact `model_rgx` | 8 (lowest) |
-
-Patterns are evaluated in-order within a model entry. First match wins.
+**Selector precedence** (highest to lowest): exact `provider`+`model` (1), exact `provider`+`model_rgx` (2), `provider_rgx`+exact `model` (3), exact `provider` (4), exact `model` (5), `provider_rgx`+`model_rgx` (6), exact `provider_rgx` (7), exact `model_rgx` (8). First match wins.
 
 ### Providers
 
@@ -555,7 +456,18 @@ Patterns are evaluated in-order within a model entry. First match wins.
 }
 ```
 
-API keys are loaded from the secrets file via `provider_keys` (keyed by provider name). See [[Secrets]] for details.
+API keys are loaded via `provider_keys` (keyed by provider name). See [[Secrets]] for details.
+
+| Field | Default | Description |
+|-------|---------|-------------|
+| `ratelimit_max_rpm` | &mdash; | Per-provider override for max requests per minute |
+| `ratelimit_max_tpm` | &mdash; | Per-provider override for max tokens per minute |
+| `max_retry_attempts` | &mdash; | Per-provider override for max retry attempts (takes precedence over global `governance.max_retry_attempts`) |
+| `retryable_status_codes` | &mdash; | Provider-level override for retryable statuses (replaces global) |
+| `format_urls` | &mdash; | Maps wire format to endpoint URL (e.g., `{"anthropic": "..."}`) |
+| `accounts` | &mdash; | Multi-account credential pool with LRU selection |
+| `billing` | &mdash; | Billing model, quota tracking, free model detection |
+| `thinking` | &mdash; | Per-provider thinking/reasoning mode configuration |
 
 #### Provider Auth Styles
 
@@ -566,141 +478,6 @@ API keys are loaded from the secrets file via `provider_keys` (keyed by provider
 | `anthropic` | `x-api-key: <key>` + `anthropic-version: 2023-06-01` | Anthropic |
 | `azure` | `api-key: <key>` | Azure OpenAI |
 
-#### Gemini `extra_content` (Thought Signatures)
-
-Gemini 3 models include `extra_content.google.thought_signature` in tool_calls responses. Nenya preserves this field (it is required for multi-turn function calling with Gemini 3) and adds the missing `index` field to comply with the OpenAI spec.
-
-#### Multi-Account Per-Provider Keys
-
-For high-volume providers with multiple API keys or credentials, configure a multi-account pool for automatic LRU selection with error classification and exponential backoff.
-
-**Configuration:**
-
-```json
-{
-  "providers": {
-    "openai": {
-      "url": "https://api.openai.com/v1/chat/completions",
-      "accounts": [
-        {
-          "id": "account-1",
-          "type": "apikey",
-          "credential": "sk-proj-xxxxx"
-        },
-        {
-          "id": "account-2",
-          "type": "apikey",
-          "credential": "sk-proj-yyyyy"
-        }
-      ],
-      "ratelimit_max_rpm": 500,
-      "ratelimit_max_tpm": 2000000
-    }
-  }
-}
-```
-
-**AccountPool Behavior:**
-
-- **LRU Selection**: Uses least-recently-used strategy with mutex-protected access
-- **Error Classification**: 6 error classes (auth, rate_limit, quota, capacity, server, unknown) with semantic cooldowns
-- **Exponential Backoff**: Rate-limited and quota-exceeded accounts receive exponentially increasing backoff (±5% jitter)
-- **Model Locks**: Failed models on an account are locked until cooldown expires (tracked in `model_locks`)
-- **Graceful Degradation**: If multi-account is unavailable, falls back to legacy single-key path
-
-**Account Status Management:**
-
-Account state is persisted in `<provider>.accounts.json` files in the config directory:
-
-```json
-[
-  {
-    "id": "account-1",
-    "credential_type": "apikey",
-    "credential": "sk-proj-xxxxx",
-    "status": "active",
-    "rate_limited_until": "0001-01-01T00:00:00Z",
-    "last_used": "2025-05-19T12:00:00Z",
-    "model_locks": {},
-    "backoff_level": 0,
-    "created_at": "2025-05-19T10:00:00Z"
-  }
-]
-```
-
-**Supported Credential Types:**
-
-| Type | Description |
-|------|-------------|
-| `apikey` | Standard API key (most providers) |
-| `oauth` | OAuth bearer token |
-| `cookie` | Cookie-based authentication |
-
-**Account Status:**
-
-| Status | Behavior |
-|--------|----------|
-| `active` | Normal operation, eligible for selection |
-| `error` | Last request failed (short cooldown) |
-| `disabled` | Permanently excluded from rotation (manual intervention) |
-
-See [[Secrets]] for detailed account management and error classification.
-
-#### Thinking Configuration
-
-Configure thinking/reasoning mode for reasoning-capable models (e.g., DeepSeek v4, z.ai GLM, Gemini). This controls how models return structured reasoning tokens (`reasoning_content` field).
-
-**Per-Provider Configuration:**
-
-```json
-{
-  "providers": {
-    "zai": {
-      "thinking": {
-        "enabled": true,
-        "clear_thinking": false
-      }
-    }
-  }
-}
-```
-
-| Field | Type | Default | Description |
-|-------|------|---------|-------------|
-| `enabled` | `true` | Enable thinking mode for reasoning-capable models |
-| `clear_thinking` | `false` | Strip `reasoning_content` from responses to save output tokens |
-
-**Note:** Per-model thinking metadata (`min`, `max`, `zero_allowed`, `dynamic_allowed`, `levels`) is defined in the internal `ModelRegistry` and is **not** user-configurable via `providers.<name>.thinking`. These values are fixed per model based on upstream provider capabilities. Model entries can override provider defaults via `thinking` field.
-
-### Providers
-
-```json
-{
-  "providers": {
-    "openai": {
-      "url": "https://api.openai.com/v1/chat/completions",
-      "auth_style": "bearer",
-      "timeout_seconds": 30,
-      "ratelimit_max_rpm": 500,
-      "ratelimit_max_tpm": 2000000,
-    "retryable_status_codes": [429, 500, 502, 503, 504],
-    "auto_retry_on_context_limit": false
-    }
-  }
-}
-```
-
-| Field | Default | Description |
-|-------|---------|-------------|
-| `ratelimit_max_rpm` | Per-provider override for max requests per minute |
-| `ratelimit_max_tpm` | Per-provider override for max tokens per minute |
-| `max_retry_attempts` | Per-provider override for max retry attempts (takes precedence over global `governance.max_retry_attempts`) |
-| `retryable_status_codes` | Provider-level override for retryable statuses (replaces global) |
-| `format_urls` | Maps wire format to endpoint URL (e.g., `{"anthropic": "..."}`) |
-| `accounts` | Multi-account credential pool with LRU selection |
-| `billing` | Billing model, quota tracking, free model detection (see below) |
-| `thinking` | Per-provider thinking/reasoning mode configuration |
-
 #### Multi-Account Per-Provider Keys
 
 For high-volume providers with multiple API keys:
@@ -709,12 +486,10 @@ For high-volume providers with multiple API keys:
 {
   "providers": {
     "openai": {
-      "url": "https://api.openai.com/v1/chat/completions",
       "accounts": [
         { "id": "account-1", "type": "apikey", "credential": "sk-proj-xxxxx" },
         { "id": "account-2", "type": "apikey", "credential": "sk-proj-yyyyy" }
-      ],
-      "ratelimit_max_rpm": 500
+      ]
     }
   }
 }
@@ -724,8 +499,6 @@ For high-volume providers with multiple API keys:
 
 #### Thinking Configuration
 
-Configure reasoning mode per provider:
-
 ```json
 {
   "providers": {
@@ -739,14 +512,12 @@ Configure reasoning mode per provider:
 }
 ```
 
-| Field | Type | Default | Description |
-|-------|------|---------|-------------|
-| `enabled` | bool | `true` | Enable thinking mode for reasoning-capable models |
-| `clear_thinking` | bool | `false` | Strip `reasoning_content` from responses to save output tokens |
+| Field | Default | Description |
+|-------|---------|-------------|
+| `enabled` | `true` | Enable thinking mode for reasoning-capable models |
+| `clear_thinking` | `false` | Strip `reasoning_content` from responses to save output tokens |
 
-> **Note:** Per-model thinking metadata (`min`, `max`, `zero_allowed`, `dynamic_allowed`, `levels`) is defined in the internal `ModelRegistry` and is **not** user-configurable via `providers.<name>.thinking`. These values are fixed per model based on upstream provider capabilities.
-
-Model entries can override provider defaults via `thinking` field.
+**Note:** Per-model thinking metadata (`min`, `max`, `zero_allowed`, `dynamic_allowed`, `levels`) is defined in the internal `ModelRegistry` and is **not** user-configurable. Model entries can override provider defaults via `thinking` field.
 
 ### local_engine
 
