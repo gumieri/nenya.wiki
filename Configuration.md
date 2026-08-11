@@ -186,6 +186,10 @@ Rate limiting, routing weights, and circuit breaker configuration.
 | `retryable_status_codes` | `[429, 500, 502, 503, 504]` | HTTP status codes that trigger fallback to the next model in an agent chain. **Warning: setting this field REPLACES the built-in defaults entirely.** You must include all codes you want retryable (including the standard ones). Per-provider override available via `providers.<name>.retryable_status_codes` (provider-level replaces global for that provider). |
 | `empty_stream_as_error` | `true` | Treat upstream responses with `200 OK` and zero-byte body as errors. When enabled, an SSE error payload is emitted to the client (code: `empty_response`), which OpenCode recognizes as a retryable error, allowing fallback to the next target. The metric `nenya_empty_stream_total` is incremented. Set to `false` to preserve backward compatibility (empty streams treated as successful responses, resulting in empty assistant messages). |
 | `auto_retry_on_context_limit` | `false` | Automatically retry the request with reduced max_tokens when the upstream provider returns a context limit exceeded error. When enabled, the gateway halves the max_tokens value and retries up to `max_retry_attempts` times before giving up. |
+| `upstream_timeout_seconds` | `300` | HTTP client timeout (in seconds) for all upstream provider requests, including SSE body reading. Set to `0` for unlimited (relies on `stream_idle_timeout_seconds` for stall detection only). Capped at `86400` (24h). |
+| `stream_idle_timeout_seconds` | `300` | Stall detection timeout (in seconds) for upstream SSE streams. Fires when NO data arrives from the upstream for the configured duration; resets on every successful read. Set to `0` to disable stall detection entirely (not recommended for production). Models with long thinking phases (e.g. GLM-4.7, DeepSeek-R1) may have natural SSE gaps during reasoning transitions that require a higher value. When a stall is detected, Nenya emits a `gateway_error` SSE event followed by `[DONE]`, then falls back to the next target in the agent's model chain. Capped at `86400` (24h). Can be overridden per-provider via `providers.<name>.stream_idle_timeout_seconds`. |
+| `thinking_stream_idle_timeout_seconds` | `600` | Extended stall detection timeout (in seconds) during thinking/reasoning phases for `/v1/chat/completions` and `/v1/messages` endpoints. When the proxy detects thinking events (OpenAI `reasoning_content` deltas, Anthropic `content_block_start` with type `thinking`, or `content_block_delta` with type `thinking_delta`), it automatically extends the stall timer to this value. This prevents false stall positives during extended silent periods when models are reasoning without streaming events. Set to `0` to disable thinking-aware extension (reverts to base `stream_idle_timeout_seconds` at all times). Capped at `86400` (24h). Does NOT apply to `/proxy/` passthrough endpoints (no SSE parser). |
+| `max_transformed_sse_bytes` | `52428800` (50MB) | Max accumulated transformed SSE output before the reader starts discarding events (`ErrTransformedSizeExceeded`). Capped at 1GB. |
 | `cost_mode` | `"balanced"` | Cost optimization strategy for balanced routing: `"economy"` (cheapest first), `"balanced"` (default tradeoff), or `"quality"` (quality/scoring priority). Controls cost weight scaling. |
 | `billing_economy_scale` | `1.5` | Multiplier for cost weight in `"economy"` mode |
 | `billing_quality_scale` | `0.0` | Multiplier for cost weight in `"quality"` mode |
@@ -250,6 +254,7 @@ Full engine configuration with explicit provider, model, system prompt, and opti
 
 **Structured logging**: Engine calls log the `caller` (`bouncer` or `window`), `agent` name (or `inline`), `provider`, `model`, and `attempt`/`total` for observability.
 
+
 ### Prefix Cache
 
 Optimizations to improve upstream provider prefix cache hit rates by stabilizing the prompt structure.
@@ -257,9 +262,21 @@ Optimizations to improve upstream provider prefix cache hit rates by stabilizing
 | Field | Default | Description |
 |-------|---------|-------------|
 | `enabled` | `true` (auto) | Master toggle. Auto-enabled when any sub-field is explicitly set to `true`. |
+| `cache_mode` | `"explicit"` | Breakpoint strategy: `"explicit"` (block-level `cache_control` markers) or `"automatic"` (single top-level `cache_control`; forces `cache_system`/`cache_tools`/`cache_messages` to `false`). |
 | `pin_system_first` | `true` | Reorder all `system` role messages to the top of the messages array |
 | `stable_tools` | `true` | Sort `tools[]` array by `function.name` for deterministic ordering |
 | `skip_redaction_on_system` | `true` | Skip Tier-0 regex redaction on system messages to preserve prefix byte-identity |
+| `cache_system` | `true` | Enable Anthropic `cache_control` marker on the system block (overridden by `cache_mode: automatic`) |
+| `cache_tools` | `true` | Enable `cache_control` marker on the tools block (overridden by `cache_mode: automatic`) |
+| `cache_messages` | `true` | Enable `cache_control` marker on the messages block (overridden by `cache_mode: automatic`) |
+| `cache_control_ttl` | `"ephemeral"` | Default TTL for all breakpoints. Allowed: `"ephemeral"` (5m) or `"1h"`. |
+| `cache_system_ttl` | `cache_control_ttl` | Per-breakpoint TTL override for the system block (`"ephemeral"` or `"1h"`) |
+| `cache_tools_ttl` | `cache_control_ttl` | Per-breakpoint TTL override for the tools block (`"ephemeral"` or `"1h"`) |
+| `cache_messages_ttl` | `cache_control_ttl` | Per-breakpoint TTL override for the messages block (`"ephemeral"` or `"1h"`) |
+| `openai_breakpoint` | `true` | Inject `prompt_cache_breakpoint` for GPT-5.6+/GPT-5.7 models |
+| `openai_mode` | `"implicit"` | GPT-5.6+ breakpoint mode: `"implicit"` (block breakpoint only) or `"explicit"` (adds top-level `prompt_cache_options`) |
+
+**TTL ordering rule**: TTLs must appear in non-increasing order (longer TTLs before shorter). A global `cache_control_ttl` of `"1h"` with any per-breakpoint TTL of `"ephemeral"` is rejected.
 
 ### Compaction
 
@@ -421,6 +438,23 @@ For custom or local models (not in the registry), or to override registry defaul
 ```
 
 Both styles can be mixed in the same `models` array.
+
+#### Agent Fields
+
+| Field | Description |
+|-------|-------------|
+| `strategy` | `"fallback"` (default) or `"round-robin"` — routing strategy when models fail |
+| `cooldown_seconds` | Seconds to wait before trying the next target after failure (default 60) |
+| `failure_threshold` | Circuit breaker: consecutive failures before tripping to Open state (default 5) |
+| `failure_window_secs` | Circuit breaker: time window in seconds over which failures are counted (0 = all-time) |
+| `success_threshold` | Circuit breaker: consecutive successes in HalfOpen to recover to Closed state (default 1) |
+| `max_retries` | Cap on retry attempts per request (0 = unlimited) |
+| `system_prompt` / `system_prompt_file` | Inline or file-based system prompt. See below for merging behavior. |
+| `force_system_prompt` | Always inject the agent's system prompt first (even if request has one). The client's system message is preserved after. |
+| `mcp` | Optional Model Context Protocol server integration (see [[MCP Integration]]) |
+| `models` | Array of model entries (strings or objects) to try in order. See selector syntax below. |
+| `budget_limit_usd` | Per-agent cumulative budget limit in USD (0 = disabled). Logged and enforced at runtime. |
+| `cache_salt` | Tenant isolation salt injected as `cache_salt` for vLLM/OpenAI-compatible providers. Used when the API key has no `cache_salt`. Max 64 characters (validation applied). |
 
 #### Model Selector Syntax
 
