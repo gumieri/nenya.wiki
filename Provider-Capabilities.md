@@ -26,4 +26,8 @@ Note: Wire format capabilities (stream_options, tool_calls, reasoning, vision) a
 | together | llm |  |
 | xai | llm |  |
 | zai | llm | Zhipu GLM - supports thinking mode |
+| zai-coding-plan | llm | Zhipu GLM Coding Plan subscription endpoint (shares ZAIAdapter with zai) |
+| cerebras | llm |  |
+| minimax_free | llm |  |
+| moonshot | llm |  |
 | zen | llm |  |
