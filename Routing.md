@@ -50,7 +50,7 @@ Sticky-specific knobs:
 
 - `sticky_session_ttl_seconds` (default 3600, max 86400): idle timeout after which a pin expires and the session re-pins on its next request.
 
-Pin lifecycle: on an existing pin, the pinned target is reordered to the front so it is always tried first. If the pin's target is cooling (rate-limited), billing-exhausted, or no longer context-compatible, the pin is promoted to the first active target (re-pinning is logged at `Info`). Metrics: `nenya_session_active` (gauge, non-expired pins), `nenya_session_pin_changes_total{reason="new|reuse|failover|expired"}`.
+Pin lifecycle: on an existing pin, the pinned target is reordered to the front so it is always tried first. If the pin's target is cooling (rate-limited), billing-exhausted, or no longer context-compatible, the pin is promoted to the first active target (re-pinning is logged at `Info`). Metrics: `nenya_session_active` (gauge, non-expired pins), `nenya_session_pin_changes_total{reason="new|failover|expired"}`.
 
 ## Configuration
 
