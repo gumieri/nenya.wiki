@@ -42,6 +42,9 @@ Relevance-scored content block retention for IDE clients when `tfidf_query_sourc
 ### Context-Limit Auto-Retry ✅ *Completed*
 Automatic summarization via engine and retry on upstream context-length errors.
 
+### Account Pinning (Sticky Routing) ✅ *Completed*
+Multi-account providers keep a sticky session on the serving account: the pin carries the account ID, target build prefers it via `SelectAccountByID` (health gates: active, not cooling, not model-locked, not billing-exhausted; LRU fallback), and the pin follows a sibling account when the pinned one goes cooling/exhausted mid-session.
+
 ### Local Engine Lifecycle ✅ *Completed*
 Preload and unload local Ollama models with LRU eviction.
 
