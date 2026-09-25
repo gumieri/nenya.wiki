@@ -10,6 +10,7 @@
 - [[Routing]] — Latency-aware routing and fallback chains
 - [[Architecture]] — Package overview and request lifecycle
 - [[MCP Integration]] — MCP server integration
+- [[Injection Defense]] — Threat model, defense stack, rollout playbook
 
 **Reference**
 - [[Passthrough Proxy]] — Raw provider endpoint proxying

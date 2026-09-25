@@ -20,7 +20,7 @@ flowchart TD
         MCPINJ["MCP auto-search + tool injection"]
     end
 
-    CHAIN["Interceptor chain (best-effort)<br/>redact → entropy → TF-IDF → bouncer"]
+    CHAIN["Interceptor chain<br/>redact → spotlight → injection → entropy → TF-IDF → bouncer<br/><i>security stages fail closed; token-saving fail open</i>"]
     TRIM["Token budget trim (hard limit)"]
 
     subgraph LOOP["Dispatch loop — per target"]
@@ -83,13 +83,15 @@ Flow notes:
 
 ### Security & Privacy
 - **Tier-0 regex secret filter** — always-on redaction of AWS keys, GitHub tokens, passwords, etc.
-- **Pluggable Interceptor Chain** — priority-ordered pipeline (regex redaction, entropy filtering, TF-IDF relevance scoring, engine summarization) with per-step metrics
+- **Pluggable Interceptor Chain** — priority-ordered pipeline (regex redaction, spotlighting, injection detection, entropy filtering, TF-IDF relevance scoring, engine summarization); security stages fail closed (503 on fault), token-saving stages fail open
+- **Prompt-injection defense** — deterministic detection/sanitization, untrusted-content spotlighting, and an advisory two-tier classifier (see [[Injection Defense]])
+- **Output egress control** — ExfilGuard URL policy and canary tripwires on every egress channel
 - **3-Tier content pipeline** — pass-through, engine summarization, or TF-IDF relevance-scored truncation
 - **Context window compaction** — sliding window summarization with configurable engine
 - **Stale tool call pruning** — compact old assistant+tool response pairs to save tokens
 - **Thought pruning** — strip reasoning blocks from assistant message history
 - **Input validation** — strict body limits, JSON sanitization, header filtering
-- **Graceful degradation** — never blocks requests due to engine or pipeline failures
+- **Graceful degradation** — with `bouncer.fail_open=true` (the default), engine and token-saving pipeline failures never block requests; security interceptors fail closed by design (503) so a broken defense cannot silently pass content
 - **Role-Based Access Control (RBAC)** — per-API key roles (admin, user, read-only) with agent and endpoint restrictions
 - **Secure memory** — mlock-protected token storage, read-only sealing, core dump prevention
 
@@ -206,6 +208,7 @@ curl -H "Authorization: Bearer $(jq -r '.client_token' secrets/client.json)" \
 - [[Routing]] — Latency-aware routing and fallback chains
 - [[Architecture]] — Package overview, request lifecycle, circuit breaker
 - [[MCP Integration]] — Model Context Protocol server integration
+- [[Injection Defense]] — Threat model, defense stack, rollout playbook
 
 ### Reference
 - [[API Endpoints]] — Endpoint reference with auth requirements (includes `/v1/messages` for Anthropic clients)

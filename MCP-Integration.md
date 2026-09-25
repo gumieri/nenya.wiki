@@ -267,10 +267,13 @@ Agents can reference multiple MCP servers. Tools from all servers are injected s
 
 ## Security Considerations
 
+The full anti-poisoning stack (input interceptors, MCP argument guard, output
+egress controls, canary tripwires) is documented in [[Injection Defense]].
+
 - MCP servers run on the local network. Ensure they are trusted before connecting.
 - The `headers` field allows passing authentication to MCP proxies that require it.
-- Tool call arguments are passed through to MCP servers as-is. Nenya does not sanitize MCP tool call arguments.
-- MCP server responses (tool results) are injected directly into the LLM conversation as tool messages.
+- Tool call arguments are guarded before dispatch (`governance.mcp_guard`, default enabled): validated against the tool's declared `inputSchema` (minimal validator: `type`, `enum`, `required`, `properties`, `items`; unknown keywords ignored), size-capped (`max_arg_bytes`, default 1 MiB), and URL-checked (`url_policy: deny_private` rejects private/loopback/link-local/.internal/.local hosts; per-server `allowed_hosts` grants exceptions). Rejections return a structured error result to the model (the loop can correct and retry) — the client response is unaffected. This applies to Nenya-managed MCP servers only; client-side MCP setups (opencode/crush) talk to their servers directly, and their tool results transit Nenya as message history covered by spotlighting and injection detection.
+- MCP server responses (tool results) are injected into the LLM conversation as tool messages. When `governance.spotlight.enabled` is set, results are enveloped in `<untrusted-content>` provenance tags and size-capped (`max_tool_result_bytes`, default 512 KiB), and tool descriptions are marked untrusted. Without spotlighting, results are injected unmodified.
 - Timeout values prevent hanging connections to slow MCP servers.
 
 ## Graceful Degradation
@@ -282,6 +285,7 @@ MCP integration follows the same best-effort philosophy as the rest of Nenya:
 - **Timeout**: Each MCP tool call has a configurable timeout (default 30s per-server). Timeouts return error results.
 - **Max iterations**: The multi-turn loop has a configurable max iteration count (default 10). When exhausted, the last buffered response is replayed to the client.
 - **No MCP configured**: Zero overhead — no allocation, no goroutine, no tool injection.
+- **Argument policy rejection**: A call whose arguments fail the guard (schema, size cap, URL policy) is returned to the model as an error tool result; auto-search rejections surface as a failed search and auto-save rejections fall back to the next server. The client response is unaffected.
 
 ## See Also
 

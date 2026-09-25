@@ -301,7 +301,7 @@ Prometheus-compatible metrics for monitoring:
 curl http://localhost:8080/metrics
 ```
 
-Includes: request counts, token usage, latency histograms, circuit breaker states, rate limiter status, overflow guard triggers, MCP active goroutines.
+Includes: request counts, token usage, latency histograms, circuit breaker states, rate limiter status, overflow guard triggers, MCP active goroutines, and the anti-poisoning families (`nenya_injection_detections_total`, `nenya_injection_escalations_total`, `nenya_spotlighted_total`, `nenya_exfil_detections_total`, `nenya_exfil_events_total`, `nenya_interceptor_errors_total`). See [[Injection Defense]] for the operational playbook.
 
 ## /debug/pprof
 

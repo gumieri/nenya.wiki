@@ -34,7 +34,10 @@ Dynamic fetch of `/v1/models` from providers at startup and on reload.
 Vector-based caching using local embeddings and cosine similarity (zero-dep, in-memory).
 
 ### Interceptor Chain ✅ *Completed*
-Priority-ordered pipeline (regex redaction, entropy filtering, TF-IDF relevance scoring, engine summarization) with per-step metrics.
+Priority-ordered pipeline (regex redaction, spotlighting, injection detection, entropy filtering, TF-IDF relevance scoring, engine summarization); security stages fail closed, token-saving stages fail open.
+
+### Injection & Exfiltration Defense ✅ *Completed*
+Anti-poisoning stack: deterministic prompt-injection detection with advisory two-tier escalation, untrusted-content spotlighting (arXiv:2403.14720), output ExfilGuard URL policy, egress canary tripwires, fail-closed chain semantics, and a tool-call argument guard (schema, size, URL policy) for Nenya-managed MCP servers. Threat model, rollout playbook, and limitations: [[Injection Defense]].
 
 ### TF-IDF Relevance Pruning ✅ *Completed*
 Relevance-scored content block retention for IDE clients when `tfidf_query_source` is configured.

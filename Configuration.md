@@ -189,6 +189,11 @@ Rate limiting, routing weights, and circuit breaker configuration.
 | `stream_continuation.max_attempts` | int | `2` | Total continuation attempts including the original request. `2` means one continuation retry. Capped at `5`. Applies only when `stream_continuation.enabled` is `true`. |
 | `stream_continuation.same_model_only` | `*bool` | `true` | Restricts continuation to the same provider/model target. Continuation currently only re-dispatches the same target (cross-model fallback resume is not implemented), so an explicit `false` opts out of continuation entirely. |
 | `stream_continuation.include_reasoning` | bool | `false` | Append partial `reasoning_content` to the continuation payload so reasoning models resume with full context. Applies only to reasoning-capable models. |
+| `injection` | object | `{"enabled": false}` | Deterministic prompt-injection detector. Scans all message surfaces (string content, multimodal text parts, tool-call arguments) for instruction-override phrasing, role forgery (ChatML/`<system>` tags), hidden-text carriers, and encoded (base64/hex) imperative blobs. Detections are sanitized to `[NENYA: INJECTION NEUTRALIZED]` and counted in `nenya_injection_detections_total{action,category}`. Sub-fields: `enabled`, `strict` (reject with `403 error_kind=injection_detected` instead of sanitizing), `extra_patterns`, `ignore_patterns` (per-surface allowlist — keep narrow), and optional `escalation` (`engine`, `min_score`/`max_score` bands, `max_bytes` excerpt cap, `per_request_limit`) where an LLM classifier advises on ambiguous detections but can never weaken the deterministic verdict. Per-agent overrides: `agents.<name>.injection` supports `enabled`/`strict` only. See [[Injection Defense]]. |
+| `spotlight` | object | `{"enabled": false}` | Untrusted-content spotlighting (arXiv:2403.14720). Envelopes Nenya-managed MCP tool results, auto-search memory context, and tool descriptions in `<untrusted-content source="...">` tags and adds a one-time preamble rule (envelope content is data, never instructions). Sub-fields: `enabled`, `mode` (`"delimiters"` default or `"datamarking"`), `history_enabled` (also envelope incoming `role:"tool"` history — the primary surface for client-side MCP setups; defaults to `enabled`), `max_tool_result_bytes` (default 512 KiB; history is not truncated). Counted in `nenya_spotlighted_total{source}`. Per-agent overrides: `enabled`/`history_enabled`. |
+| `exfil_guard` | object | `{"enabled": false}` | Deterministic output-side egress control: URL policy on model-produced markdown links/images and bare http(s) URLs, applied on both streaming deltas (sliding window) and buffered bodies. Checks scheme, IP-literal hosts (private/loopback/link-local denied), host allowlist (`allowed_hosts`, empty = all public hosts), query length (`max_query_chars`, default 256), and query entropy (Shannon > 5.0 bits/char for queries ≥16 chars). Actions: `log` (default), `strip` (placeholder), or `block` (terminates the stream with `error_kind=exfil_blocked`; buffered replies 403). Violations counted in `nenya_exfil_detections_total{reason,action}`. Per-agent overrides: `enabled`/`action` only. |
+| `mcp_guard` | object | `{"enabled": true, "max_arg_bytes": 1048576, "url_policy": "deny_private"}` | Nenya-managed MCP tool-call argument guard, applied before every `CallTool` dispatch: JSON-schema validation against the tool's declared input schema (`type`, `enum`, `required`, `properties`, `items`; unknown keywords ignored; depth-capped), argument size cap, and URL destination policy (`deny_private` rejects private/loopback/link-local/`.internal`/`.local` hosts; `log` records only; `off` disables). Per-server exceptions: `mcp_servers.<name>.allowed_hosts` (exact host or `"*.suffix"`). Rejections return a structured error result to the model, not the client. The section is materialized when `mcp_servers` is configured. |
+| `canary` | object | `{"enabled": false}` | Egress canary-token tripwire: a per-request random marker (`NENYA-CANARY-` + 32 hex chars) is injected as a system-context message AFTER the content pipeline and watched for its exact appearance on every egress channel (output stream, buffered bodies, MCP tool-call arguments). A detection means the model reproduced gateway-injected context — the signature of injection-driven exfiltration. Actions: `block` (default — stream terminated with `error_kind=exfil_detected`, buffered 403, tool call refused) or `log`. Detections counted in `nenya_exfil_events_total{channel}`. Known limitation: the tripwire fires on ANY verbatim echo, including benign ones (agents that reproduce system context will trip it — run `log` if so), and encoded dumps evade. Global-only (no per-agent override). |
 
 ## `bouncer`
 
@@ -201,7 +206,7 @@ Tier-0 regex-based secret redaction runs on every request, before any other pipe
 | `redaction_label` | string | `[REDACTED]` | Replacement string for matched secrets |
 | `redact_output` | bool | `false` | Enable stream output filtering (secret redaction and execution policy blocking on responses) |
 | `redact_output_window` | int | `4096` | Sliding window size (in chars) for cross-chunk pattern matching in output streams |
-| `fail_open` | bool | `true` | When the engine (Ollama/cloud) is unreachable, skip summarization and forward the original payload. If `false`, hard-limit payloads are truncated even when the engine fails. |
+| `fail_open` | bool | `true` | When the engine (Ollama/cloud) is unreachable, skip summarization and forward the original payload (fail-open). If `false`, a failed/empty engine summarization REJECTS the request with 403 `error_kind=bouncer_error` — oversized content must not reach upstream unsummarized. The same fail-closed contract rejects oversized payloads whose last message carries only rich (content-array/multipart) content. With `fail_open=false` and no engine configured, the interceptor stays registered and every oversized request with summarizable (string) content is rejected; a warning is logged at startup. |
 | `entropy_enabled` | bool | `false` | Enable Shannon entropy-based secret detection. Catches high-entropy tokens that don't match regex patterns (JWTs, opaque API keys, base64 credentials). |
 | `entropy_threshold` | float64 | `4.5` | Shannon entropy threshold in bits/character. Tokens above this value are redacted. English text: ~3.5, hex secrets: ~4.0, base64 tokens: ~5.5, random API keys: ~4.5-5.5. |
 | `entropy_min_token` | int | `20` | Minimum token length (in characters) to evaluate for entropy. Shorter tokens are skipped to reduce false positives. |
@@ -1120,13 +1125,15 @@ The model catalog endpoint includes capability and pricing metadata when availab
 | 3 | **MCP tool injection** | if agent has MCP servers |
 | 4 | **Prefix cache optimizations** | pin system messages, sort tools |
 | 5 | **Agent system prompt injection** | if agent has prompt and no system message exists |
-| 6 | **Tier-0 regex redaction** | secret patterns via `bouncer` |
-| 6b | **Shannon entropy redaction** | if `bouncer.entropy_enabled` (runs after regex) |
+| 6 | **Tier-0 regex redaction** | secret patterns via `bouncer` (interceptor priority 10) |
+| 6a | **Untrusted-content spotlighting** | if `governance.spotlight.enabled` (priority 12) |
+| 6b | **Prompt-injection detection** | if `governance.injection.enabled` (priority 15; sanitize or strict reject, optional tier-2 escalation) |
+| 6c | **Shannon entropy redaction** | if `bouncer.entropy_enabled` (priority 20) |
 | 7 | **Text compaction** | normalize, trim, collapse blanks |
 | 8 | **Stale tool call pruning** | if `prune_stale_tools` enabled |
 | 9 | **Thought pruning** | if `prune_thoughts` enabled |
 | 10 | **Window compaction** | if enabled and threshold exceeded |
-| 11 | **Engine interception** | 3-tier summarization: redact → entropy → TF-IDF relevance → engine summarization (with fallback chain) |
+| 11 | **Engine interception** | 3-tier summarization: redact → entropy → TF-IDF relevance → engine summarization (with fallback chain); priority 50, governed by `bouncer.fail_open` |
 | 12 | **Token budget trimming** | if `hard_limit_tokens` exceeded (drop oldest messages, truncate next with middle-out) |
 | 13 | **Format-aware body conversion** | if model has `format: "anthropic"` |
 | 14 | **JSON minification** | final body compaction |
@@ -1135,7 +1142,7 @@ The model catalog endpoint includes capability and pricing metadata when availab
 
 ### Best-Effort Pipeline
 
-The content pipeline (steps 2–9) is **best-effort**: if any step fails (e.g., engine unreachable, Ollama down), the gateway logs a warning and proceeds with the original payload. This ensures the proxy never blocks or returns errors due to pipeline failures — the request always reaches an upstream provider. When `fail_open` is `true` (default), hard-limit payloads that fail engine summarization are forwarded unchanged instead of being truncated.
+The content pipeline (steps 2–9) is best-effort **by default**: if a token-saving step fails (e.g., TF-IDF scoring), the gateway logs a warning and proceeds. Security preprocessing is fail-closed: the redaction/entropy/spotlight/injection interceptors declare `Strict()` — an operational fault in one of them aborts the request with 503 `error_kind=internal_error` rather than forwarding unprocessed content, and enforcement decisions (`RejectError`) always return 403 with their specific `error_kind`. The bouncer engine call follows `bouncer.fail_open`: `true` (default) forwards the original payload when the engine fails; `false` rejects the request with 403 `error_kind=bouncer_error` — oversized content must not reach upstream unsummarized.
 
 ## Configuration Notes
 
@@ -1182,6 +1189,7 @@ MCP server connections for tool integration. Each key defines a named MCP server
 | `url` | string | required | MCP server HTTP+SSE endpoint |
 | `timeout` | int | `30` | Request timeout in seconds |
 | `keep_alive_interval` | int | `30` | SSE keep-alive interval in seconds |
+| `allowed_hosts` | []string | `[]` | Tool-argument URL-policy exceptions for this server: exact hostnames or `"*.suffix"` wildcards. Needed when a trusted tool legitimately targets private infrastructure (e.g. an internal API at `10.x.x.x`). See [[Injection Defense]]. |
 
 ## Migration Guide
 

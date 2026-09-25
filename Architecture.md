@@ -18,14 +18,14 @@ Each layer may only import from layers to its left. This prevents circular depen
 | `config/` | Configuration types, JSON loading, model/provider registries, defaults, validation, engine reference resolution |
 | `internal/infra/` | Structured logging, thought signature cache, Prometheus metrics, rate limiter, usage tracker, latency tracker (sorted-buffer median with incremental insertion), response cache, structured errors (`ErrorKind`, `ErrorResponse`) |
 | `internal/discovery/` | Dynamic model catalog discovery from upstream providers, three-tier merge (config > discovered > static), per-provider response parsers |
-| `internal/stream/` | SSE transforming reader, sliding window stream filter |
-| `internal/pipeline/` | Client classification, code fence detection, interceptor chain (Redact/Entropy/TF-IDF/Bouncer), tier-0 regex secret redaction, Shannon entropy redaction, TF-IDF relevance-scored truncation, middle-out truncation (code-boundary-aware for IDEs), text compaction, stale tool call pruning, thought pruning, context window compaction, engine calls with fallback chains |
+| `internal/stream/` | SSE transforming reader, sliding window stream filter, ExfilGuard output URL policy, egress canary watcher |
+| `internal/pipeline/` | Client classification, code fence detection, interceptor chain (Redact/Spotlight/Injection/Entropy/TF-IDF/Bouncer — security stages fail closed), tier-0 regex secret redaction, prompt-injection detection with optional LLM escalation, untrusted-content spotlighting, Shannon entropy redaction, TF-IDF relevance-scored truncation, middle-out truncation (code-boundary-aware for IDEs), text compaction, stale tool call pruning, thought pruning, context window compaction, engine calls with fallback chains, canary token generation |
 | `internal/resilience/` | Circuit breaker with Closed/Open/HalfOpen states, exponential backoff |
 | `internal/providers/` | Provider capability specs (stream_options, auto_tool_choice, content_arrays), per-provider sanitization, response transformers |
 | `internal/adapter/` | Provider Adapter pattern: request mutation, auth injection, response mutation, error classification, bidirectional OpenAI↔Anthropic format conversion |
 | `internal/routing/` | Dynamic provider resolution, agent fallback chains, latency-aware reordering with jitter (thundering herd prevention), upstream request transformation, API key injection, format detection |
 | `internal/local/` | Local Ollama model lifecycle management: GPU load/unload, session tracking with LRU eviction, startup preloading |
-| `internal/mcp/` | MCP (Model Context Protocol) client: HTTP+SSE transport, tool discovery, tool call execution, OpenAI schema transformation |
+| `internal/mcp/` | MCP client (HTTP+SSE transport, retry, host pinning) plus the tool-call argument guard: minimal JSON-schema validation, argument size cap, URL destination policy with per-server allowlists |
 | `internal/gateway/` | NenyaGateway struct, HTTP client configuration, token counting, MCP client initialization, MCP tool index |
 | `internal/billing/` | Billing-aware routing: quota tracking, spend limits, account selection |
 | `internal/auth/` | Authentication (token validation, RBAC enforcement with agent scoping and endpoint allowlists) |
@@ -51,10 +51,12 @@ Client Request
   │   ├─ MCP tool injection (if agent has MCP servers configured)
   │   │   ├─ Inject MCP tools as OpenAI function tools into request
   │   │   └─ Inject system prompt instructing LLM to use MCP tools for memory retrieval
-  │   ├─ Content pipeline (best-effort — failures logged, never block request):
+  │   ├─ Content pipeline (security interceptors fail closed — see Interceptor Chain):
   │   │   ├─ Prefix cache optimizations
   │   │   ├─ Interceptor chain execution (priority order):
   │   │   │   ├─ RedactInterceptor (Priority 10): Tier-0 regex secret redaction
+  │   │   │   ├─ SpotlightInterceptor (Priority 12): untrusted-content enveloping
+  │   │   │   ├─ InjectionInterceptor (Priority 15): prompt-injection detection
   │   │   │   ├─ EntropyInterceptor (Priority 20): Shannon entropy redaction
   │   │   │   ├─ TFIDFInterceptor (Priority 30): TF-IDF relevance-scored truncation
   │   │   │   └─ BouncerInterceptor (Priority 50): 3-tier engine interception (soft/hard limits)
@@ -114,7 +116,9 @@ Client Request
 
 ## Interceptor Chain
 
-The interceptor chain (`internal/pipeline/interceptor.go:72`) implements the **Chain of Responsibility** pattern. Execution is deterministic by priority (lower numbers run first). All interceptors run best-effort — failures log warnings and fall through to the next interceptor unless `StrictMode` is enabled.
+The interceptor chain (`internal/pipeline/interceptor.go`) implements the **Chain of Responsibility** pattern. Execution is deterministic by priority (lower numbers run first). Failure semantics are per-interceptor: token-saving interceptors fail open (log + continue), security interceptors fail closed (abort the request with a structured error), and enforcement decisions (`RejectError`) always abort regardless of strictness. The chain-level `SetStrictMode` remains as a build-time global fail-closed override.
+
+See [[Injection Defense]] for the threat model behind the security interceptors.
 
 ### Interface
 
@@ -125,28 +129,45 @@ type Interceptor interface {
     Process(ctx context.Context, req *InterceptRequest) (*InterceptResult, error)
     Priority() int
 }
+
+// Optional extension: implement to declare fail-closed semantics.
+type StrictInterceptor interface {
+    Interceptor
+    Strict() bool // true: operational Process errors abort the request
+}
 ```
 
 ### Registered Interceptors
 
-| Priority | Interceptor | File | Purpose |
-|----------|-------------|------|---------|
-| 10 | `RedactInterceptor` | `internal/pipeline/redact_interceptor.go` | Tier-0 regex pattern matching for secrets, tokens, and credentials across the entire payload |
-| 20 | `EntropyInterceptor` | `internal/pipeline/entropy_interceptor.go` | Shannon entropy redaction — identifies and redacts high-entropy strings (potential secrets) |
-| 30 | `TFIDFInterceptor` | `internal/pipeline/tfidf_interceptor.go` | TF-IDF relevance scoring — prunes content blocks by relevance to user query when `governance.tfidf_query_source` is set |
-| 50 | `BouncerInterceptor` | `internal/proxy/bouncer_interceptor.go` | 3-tier engine interception: Tier 1 (soft limit — engine summarization), Tier 2 (hard limit — TF-IDF fallback), Tier 3 (hard limit — engine call with code-aware prompt for IDEs) |
+| Priority | Interceptor | File | Purpose | Error semantics |
+|----------|-------------|------|---------|-----------------|
+| 10 | `RedactInterceptor` | `internal/pipeline/redact_interceptor.go` | Tier-0 regex pattern matching for secrets, tokens, and credentials across the entire payload | **Strict** (fail-closed) — secret redaction must not fail silently |
+| 12 | `SpotlightInterceptor` | `internal/pipeline/spotlight_interceptor.go` | Untrusted-content enveloping (spotlighting) of tool-role history | **Strict** (fail-closed) |
+| 15 | `InjectionInterceptor` | `internal/pipeline/injection_interceptor.go` | Deterministic prompt-injection detection: warn+sanitize by default, per-agent strict rejection (`RejectError`, 403 `injection_detected`); tier-2 escalation failures fall back to the deterministic verdict | **Strict** (fail-closed on unexpected faults) |
+| 20 | `EntropyInterceptor` | `internal/pipeline/entropy_interceptor.go` | Shannon entropy redaction — identifies and redacts high-entropy strings (potential secrets) | **Strict** (fail-closed) |
+| 30 | `TFIDFInterceptor` | `internal/pipeline/tfidf_interceptor.go` | TF-IDF relevance scoring — prunes content blocks by relevance to user query when `governance.tfidf_query_source` is set | Fail-open (token-saving) |
+| 50 | `BouncerInterceptor` | `internal/proxy/bouncer_interceptor.go` | Engine interception: summarization + redaction above the soft limit, trim above the hard limit | Governed by `bouncer.fail_open` (default `true` = skip on engine failure; `false` = `RejectError` 403 `bouncer_error`) |
 
 ### Execution
 
-`InterceptorChain.Execute()` (`internal/pipeline/interceptor.go:111`) walks interceptors in priority order. Each successful interceptor mutates the request's `Payload` map in-place. On failure, behavior depends on `StrictMode`: fallback to next interceptor (default) or return error (strict). Context cancellation is checked at each interceptor boundary.
+`InterceptorChain.Execute()` walks interceptors in priority order. Each successful interceptor mutates the request's `Payload` map in-place. On error: `*RejectError` (policy decision) aborts immediately with 403; an operational error from an interceptor whose `Strict()` is true (or under chain-level `StrictMode`) aborts with `*StrictError`, rendered by the proxy as 503 with `error_kind=internal_error`; other operational errors log a warning and fall through (fail-open). Context cancellation is checked at each interceptor boundary.
+
+### Abort Error Types
+
+- `RejectError` (`{Err, Kind, Message}`) — an enforcement *decision* (e.g. strict injection rejection, bouncer fail-closed). Rendered as 403 with the producer's `error_kind`. Never carries the interceptor error metric (decisions are not faults).
+- `StrictError` (`{Err, Kind, Interceptor, Message}`) — an operational failure under fail-closed semantics. Rendered as 503 `internal_error`; the interceptor error metric IS recorded (faults must be observable).
 
 ### InterceptRequest / InterceptResult
 
-`InterceptRequest` (`internal/pipeline/interceptor.go:33`) carries the full payload, parsed messages slice, client profile, soft/hard limits, and current token count. `InterceptResult` (`internal/pipeline/interceptor.go:54`) returns the modified payload, a truncated flag, new token count, reason string, and skip flag.
+`InterceptRequest` carries the full payload, parsed messages slice, canonical agent identity (`AgentName`, falling back to the payload's `model` field), the resolved agent config (`Agent *config.AgentConfig`, nil-safe), client profile, soft/hard limits, and current token count. `InterceptResult` returns the modified payload, a truncated flag, new token count, reason string, and skip flag.
 
 ### Metrics
 
-Each interceptor reports duration, error count, and applied count via Prometheus metrics (`nenya_interceptor_duration_seconds`, `nenya_interceptor_errors_total`, `nenya_interceptor_applied_total`).
+Each interceptor reports duration, error count, and applied count via Prometheus metrics (`nenya_interceptor_duration_seconds`, `nenya_interceptor_errors_total`, `nenya_interceptor_applied_total`). The security layers add `nenya_injection_detections_total{action,category}`, `nenya_injection_escalations_total{verdict}`, and `nenya_spotlighted_total{source}`.
+
+## Output-Side Defenses (Stream Path)
+
+The upstream SSE stream flows through pluggable egress filters before reaching the client: provider response transformations (adapter system), the optional **ExfilGuard** URL policy (markdown links/images and bare URLs, sliding-window over deltas so a construct straddling chunk boundaries is still evaluated), and the **canary tripwire** watcher (exact-substring echo of the per-request marker on `stream`, `buffered`, and tool-args channels). Both can terminate the response with a structured SSE error frame (`error_kind=exfil_blocked` / `exfil_detected`) or rewrite content in place (`strip` / log-mode scrubbing). Buffered (non-streaming) bodies run the same policies via a full-body inspection. See [[Injection Defense]] for configuration and limitations.
 
 ## Context-Limit Retry
 
@@ -233,8 +254,11 @@ The `ErrorKind` type (`internal/infra/errors.go:4`) categorizes errors into sema
 | `network_error` | 502 | Transport-level failure |
 | `payload_too_large` | 413 | Request exceeds size limits |
 | `invalid_request` | 400 | Malformed or invalid request |
-| `bouncer_error` | 502 | Engine interception failure |
-| `internal_error` | 500 | Gateway internal error |
+| `bouncer_error` | 403 | Engine interception failure with `bouncer.fail_open=false`, or oversized rich content under fail-closed |
+| `injection_detected` | 403 | Strict injection policy rejection (`pipeline.RejectError`) |
+| `exfil_blocked` | 403 buffered; SSE frame on the already-committed 200 for streams | ExfilGuard `block` action |
+| `exfil_detected` | 403 buffered; SSE frame on stream; tool-result error (no HTTP status) for refused tool calls | Canary tripwire `block` action |
+| `internal_error` | 503 for strict security-interceptor faults and service-unavailable paths; 500 otherwise | Gateway internal error |
 
 ### GatewayError
 
@@ -628,9 +652,11 @@ See [[Routing#Agent Routing Strategies]] for configuration.
 
 Nenya is designed to never break the flow between AI coding clients (OpenCode, Aider) and upstream providers. The following mechanisms ensure resilience:
 
-### Best-Effort Content Pipeline
+### Best-Effort vs Fail-Closed Content Pipeline
 
-The entire content pipeline (prefix cache, redaction, compaction, tool call pruning, thought pruning, window, TF-IDF truncation, engine interception) runs as best-effort. Any failure is logged as a warning and the request proceeds with the original payload. No pipeline error results in an HTTP 500 to the client.
+The token-saving stages (prefix cache, compaction, tool-call/thought pruning, window, TF-IDF truncation) and engine interception under `bouncer.fail_open=true` run best-effort: a failure is logged and the request proceeds with the interceptor output.
+
+The **security** stages do not: `RedactInterceptor`, `SpotlightInterceptor`, `InjectionInterceptor`, and `EntropyInterceptor` implement `Strict()` and fail closed on operational faults — the request aborts with `503 error_kind=internal_error` rather than forwarding unprocessed content (see [[Architecture#interceptor-chain|Interceptor Chain]]). Policy decisions always abort too: strict injection rejections and bouncer fail-closed rejections return `403` with their specific `error_kind`.
 
 ### Skip on Engine Failure
 
@@ -658,6 +684,7 @@ MCP integration follows the same best-effort philosophy:
 
 - **Server unreachable**: If an MCP server is unreachable at startup, tools from that server are not injected. A warning is logged. Other MCP servers and the request itself proceed normally.
 - **Server goes down mid-session**: The MCP client's HTTP+SSE transport detects the disconnection. The tool index is still available from cache, but new tool calls to that server will fail with an error result. The error is returned as a tool result to the LLM, which can decide to retry or inform the user.
+- **Argument policy rejection**: A call whose arguments fail the guard (schema, size cap, URL policy) is returned to the model as an error tool result; auto-search rejections surface as a failed search and auto-save rejections fall back to the next server. The client response is unaffected.
 - **Timeout**: Each MCP tool call has a 30s timeout (configurable per-server). Timeouts are returned as error results.
 - **Max iterations**: The MCP multi-turn loop has a configurable max iteration count (default: 10). When exhausted, the last buffered response is replayed to the client.
 
