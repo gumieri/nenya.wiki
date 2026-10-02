@@ -304,6 +304,12 @@ EngineManager (internal/local/manager.go:13)
 }
 ```
 
+## Cost Model (Peak/Off-Peak & Cached Input)
+
+Cost is a first-class, privacy-neutral signal: per-model rate cards carry a standard (off-peak) input/output baseline, an optional peak pair, and an optional cache-read input rate. Providers may declare peak windows in UTC (`provider.peak_windows`, half-open, `weekdays_only`; DeepSeek declares two weekday blocks). `CalculateCost(PricingUsage{Input, CachedInput, Output, Peak})` prices cache hits at the cached rate, the remaining input and output at the window rate, with per-dimension peak fallback and clamps.
+
+Used by: billing (buffered + streaming, window resolved at the recording instant; streaming prices cumulative usage and records the delta), the `max_cost_per_request` guard (peak, worst case), routing (standard baseline, time-invariant), discovery/merge (static pricing surfaces as catalog pricing on every path; an attached feed overrides baseline but preserves static peak/cached), and the operator surface (`nenya_cost_micro_usd_total{model,window}`, `/statsz` `cost_model`). See [COST_MODEL.md](COST_MODEL.md).
+
 ## Structured Error Handling
 
 Nenya uses a typed error system for client-facing diagnostics and internal retry decisions (`internal/infra/errors.go`, `internal/proxy/errors.go`, `internal/proxy/error_normalizer.go`).
