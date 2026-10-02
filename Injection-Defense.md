@@ -99,7 +99,11 @@ band (`[min_score, max_score)`) can be adjudicated by an LLM classifier
 through the engine chain before the tier-1 verdict applies. The classifier
 verdict is **advisory**: a clean verdict can clear surfaces, but malformed
 output, engine failure, timeout, budget exhaustion, summarized traffic, and
-benign-on-truncated-excerpt all fall back to the deterministic verdict.
+benign-on-truncated-excerpt all fall back to the deterministic verdict. The
+classifier now runs on the shared **Judge primitive** (contract `"injection"`)
+like every other judgment site — behavior is unchanged (same prompt, enum,
+budgets, and fallbacks), but it is engine-agnostic and emits the common
+judgment metrics.
 
 **Layer 5 — Fail-closed chain semantics (Phase 070).** Security interceptors
 (redaction, entropy, spotlight, injection) implement `Strict()`: an

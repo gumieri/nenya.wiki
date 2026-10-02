@@ -3,6 +3,7 @@
 Nenya reads its configuration from a JSON file or directory (default: `/etc/nenya/`). See [[Providers]] for the full provider reference and [[Architecture]] for request flow and internal components.
 
 ## Table of Contents
+
 - [Environment variables](#environment-variables)
 - [HTTP endpoints (summary)](#http-endpoints-summary)
 - [Configuration file structure](#configuration-file-structure)
@@ -23,13 +24,13 @@ Nenya reads its configuration from a JSON file or directory (default: `/etc/neny
 
 ## Environment variables
 
-| Variable | Effect |
-|----------|--------|
-| `PORT` | Listening port (overrides `server.listen_addr` port). Validated via `net.LookupPort` with IPv6 support. |
-| `HOST` | Optional bind address (e.g. `127.0.0.1`). Only used when combined with `PORT`. |
-| `NENYA_CONFIG_DIR` | Config root directory (`config.d/` or `config.json` inside it). Same idea as `-config-dir`. Default `/etc/nenya/` when no file mode is selected. |
-| `NENYA_CONFIG_FILE` | Single JSON config file. Same idea as `-config`. **If set, directory mode is not used** — this takes precedence over `NENYA_CONFIG_DIR`. |
-| `NENYA_SECRETS_DIR` | Secrets directory (merged `*.json` files). Used by containers; see [[Secrets]]. |
+| Variable            | Effect                                                                                                                                           |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `PORT`              | Listening port (overrides `server.listen_addr` port). Validated via `net.LookupPort` with IPv6 support.                                          |
+| `HOST`              | Optional bind address (e.g. `127.0.0.1`). Only used when combined with `PORT`.                                                                   |
+| `NENYA_CONFIG_DIR`  | Config root directory (`config.d/` or `config.json` inside it). Same idea as `-config-dir`. Default `/etc/nenya/` when no file mode is selected. |
+| `NENYA_CONFIG_FILE` | Single JSON config file. Same idea as `-config`. **If set, directory mode is not used** — this takes precedence over `NENYA_CONFIG_DIR`.         |
+| `NENYA_SECRETS_DIR` | Secrets directory (merged `*.json` files). Used by containers; see [[Secrets]].                                                                  |
 
 After flags are parsed, `NENYA_CONFIG_DIR` and `NENYA_CONFIG_FILE` **override** `-config-dir` and `-config` if set. If both env vars are set, `NENYA_CONFIG_FILE` still wins at load time (single-file mode).
 
@@ -47,20 +48,19 @@ When a **file** is specified, only that file is loaded (single-file mode, unchan
 
 ## Top-Level Sections
 
-| Section | JSON key | Description |
-|---------|----------|-------------|
-| Server | `server` | Listen address, body limits, token estimation |
-| Context | `context` | Truncation, TF-IDF relevance scoring, context management |
-| Governance | `governance` | Rate limiting, retries, routing policy |
-| Bouncer | `bouncer` | PII redaction, entropy detection, engine interception |
-| Prefix Cache | `prefix_cache` | System prompt and tool caching |
-| Compaction | `compaction` | JSON minification, whitespace collapse, tool pruning |
-| Window | `window` | Sliding context window with summarization |
-| Response Cache | `response_cache` | Response caching with LRU eviction |
-| Agents | `agents` | Model lists, strategies, circuit breakers, MCP config |
-| Discovery | `discovery` | Dynamic model discovery, auto-agents |
-| Providers | `providers` | Upstream API endpoints
-
+| Section        | JSON key         | Description                                              |
+| -------------- | ---------------- | -------------------------------------------------------- |
+| Server         | `server`         | Listen address, body limits, token estimation            |
+| Context        | `context`        | Truncation, TF-IDF relevance scoring, context management |
+| Governance     | `governance`     | Rate limiting, retries, routing policy                   |
+| Bouncer        | `bouncer`        | PII redaction, entropy detection, engine interception    |
+| Prefix Cache   | `prefix_cache`   | System prompt and tool caching                           |
+| Compaction     | `compaction`     | JSON minification, whitespace collapse, tool pruning     |
+| Window         | `window`         | Sliding context window with summarization                |
+| Response Cache | `response_cache` | Response caching with LRU eviction                       |
+| Agents         | `agents`         | Model lists, strategies, circuit breakers, MCP config    |
+| Discovery      | `discovery`      | Dynamic model discovery, auto-agents                     |
+| Providers      | `providers`      | Upstream API endpoints                                   |
 
 ## Multi-File Configuration (Directory Mode)
 
@@ -76,11 +76,11 @@ When `-config` points to a directory (the default), Nenya loads all `*.json` fil
 
 **Merge rules:**
 
-| Field Type | Behavior |
-|------------|----------|
-| `agents` (map) | Per-key merge — later files add or override individual agents |
-| `providers` (map) | Per-key merge — later files add or override individual providers |
-| `mcp_servers` (map) | Per-key merge |
+| Field Type                                       | Behavior                                                                                                   |
+| ------------------------------------------------ | ---------------------------------------------------------------------------------------------------------- |
+| `agents` (map)                                   | Per-key merge — later files add or override individual agents                                              |
+| `providers` (map)                                | Per-key merge — later files add or override individual providers                                           |
+| `mcp_servers` (map)                              | Per-key merge                                                                                              |
 | `server`, `governance`, `bouncer`, etc. (struct) | Last file wins — if multiple files set the same field, the last one in alphabetical order takes precedence |
 
 This lets you split configuration however makes sense for your deployment — e.g., separate files for server settings, provider credentials, and agent definitions managed by different teams.
@@ -133,13 +133,13 @@ systemctl reload nenya
 
 ## `server`
 
-| Field | Type | Default | Description |
-|-------|------|---------|-------------|
-| `listen_addr` | string | `":8080"` | Bind address and port |
-| `max_body_bytes` | int | `10485760` (10 MB) | Maximum incoming request body size |
-| `log_level` | string | `"info"` | Log level: `"debug"`, `"info"`, `"warn"`, or `"error"`. The `-verbose` flag overrides this to `"debug"`. |
-| `secure_memory_required` | bool | `true` | Require mlock-backed secure memory for tokens. When `true`, gateway fails to start if `mlock` is unavailable. Set to `false` to allow heap fallback (e.g., macOS development). |
-| `user_agent` | string | `"nenya/1.0"` | User-Agent header sent to upstream providers |
+| Field                    | Type   | Default            | Description                                                                                                                                                                    |
+| ------------------------ | ------ | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `listen_addr`            | string | `":8080"`          | Bind address and port                                                                                                                                                          |
+| `max_body_bytes`         | int    | `10485760` (10 MB) | Maximum incoming request body size                                                                                                                                             |
+| `log_level`              | string | `"info"`           | Log level: `"debug"`, `"info"`, `"warn"`, or `"error"`. The `-verbose` flag overrides this to `"debug"`.                                                                       |
+| `secure_memory_required` | bool   | `true`             | Require mlock-backed secure memory for tokens. When `true`, gateway fails to start if `mlock` is unavailable. Set to `false` to allow heap fallback (e.g., macOS development). |
+| `user_agent`             | string | `"nenya/1.0"`      | User-Agent header sent to upstream providers                                                                                                                                   |
 
 ## `context`
 
@@ -153,64 +153,70 @@ The interceptor implements a 3-tier pipeline for the last user message content, 
   - `"middle-out"` (default): positional — keeps first/last percentages, discards middle
   - When `tfidf_query_source` is set: **TF-IDF scoring** — splits content into blocks (paragraphs + code fences), scores each block's relevance to the user's prior messages or the start of the current message, and greedily keeps the most relevant blocks within budget. First/last blocks are pinned as a safety net. If TF-IDF reduces the payload below `soft_limit`, the engine call is skipped entirely (zero network overhead).
 
-| Field | Type | Default | Description |
-|-------|------|---------|-------------|
-| `truncation_strategy` | string | `"middle-out"` | Truncation method. `"middle-out"` (positional) or any value — TF-IDF is activated by setting `tfidf_query_source` instead. |
-| `truncation_keep_first_pct` | float | `15.0` | Percentage of blocks to pin from the start when truncating (safety net for both middle-out and TF-IDF) |
-| `truncation_keep_last_pct` | float | `25.0` | Percentage of blocks to pin from the end when truncating (safety net for both middle-out and TF-IDF) |
-| `tfidf_query_source` | string | `""` (disabled) | Enable TF-IDF relevance-scored truncation for Tier 3. `""` = disabled (use middle-out). `"prior_messages"` = use previous user messages as query terms. `"self"` = use first 500 runes of the massive message as query terms. When enabled, if TF-IDF reduces the payload below `soft_limit`, the engine call is skipped entirely. |
-| `auto_context_skip` | bool | `false` | Automatically skip models that do not meet context requirements for the current request. When enabled, models with `max_context` smaller than the request's input token count are excluded from routing, preventing errors and improving latency. |
-| `auto_reorder_by_latency` | bool | `false` | Dynamically sort targets based on historical response times. When enabled, targets are reordered by median latency (fastest first) with ±5% jitter to prevent thundering herd. Requires `infra.LatencyTracker` to be initialized. |
-| `hard_limit_tokens` | int | `0` (auto) | Hard token limit — if payload exceeds this after all pipeline steps, trim by dropping oldest non-system messages and apply middle-out truncation. `0` (default) uses `soft_limit × 2` (backward-compatible). Non-zero values set an absolute token budget. |
+| Field                       | Type   | Default         | Description                                                                                                                                                                                                                                                                                                                        |
+| --------------------------- | ------ | --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `truncation_strategy`       | string | `"middle-out"`  | Truncation method. `"middle-out"` (positional) or any value — TF-IDF is activated by setting `tfidf_query_source` instead.                                                                                                                                                                                                         |
+| `truncation_keep_first_pct` | float  | `15.0`          | Percentage of blocks to pin from the start when truncating (safety net for both middle-out and TF-IDF)                                                                                                                                                                                                                             |
+| `truncation_keep_last_pct`  | float  | `25.0`          | Percentage of blocks to pin from the end when truncating (safety net for both middle-out and TF-IDF)                                                                                                                                                                                                                               |
+| `tfidf_query_source`        | string | `""` (disabled) | Enable TF-IDF relevance-scored truncation for Tier 3. `""` = disabled (use middle-out). `"prior_messages"` = use previous user messages as query terms. `"self"` = use first 500 runes of the massive message as query terms. When enabled, if TF-IDF reduces the payload below `soft_limit`, the engine call is skipped entirely. |
+| `auto_context_skip`         | bool   | `false`         | Automatically skip models that do not meet context requirements for the current request. When enabled, models with `max_context` smaller than the request's input token count are excluded from routing, preventing errors and improving latency.                                                                                  |
+| `auto_reorder_by_latency`   | bool   | `false`         | Dynamically sort targets based on historical response times. When enabled, targets are reordered by median latency (fastest first) with ±5% jitter to prevent thundering herd. Requires `infra.LatencyTracker` to be initialized.                                                                                                  |
+| `hard_limit_tokens`         | int    | `0` (auto)      | Hard token limit — if payload exceeds this after all pipeline steps, trim by dropping oldest non-system messages and apply middle-out truncation. `0` (default) uses `soft_limit × 2` (backward-compatible). Non-zero values set an absolute token budget.                                                                         |
 
 ## `governance`
 
 Rate limiting, routing weights, and circuit breaker configuration.
 
-| Field | Type | Default | Description |
-|-------|------|---------|-------------|
-| `ratelimit_max_tpm` | int | `250000` | Max tokens per minute per upstream host (0 = disabled) |
-| `ratelimit_max_rpm` | int | `15` | Max requests per minute per upstream host (0 = disabled) |
-| `routing_strategy` | string | `""` (latency) | Routing strategy when `auto_reorder_by_latency` is enabled. `""` or `"latency"` = latency-only sorting. `"balanced"` = weighted scoring using latency, cost, capability matching, and per-model score bonus. |
-| `routing_latency_weight` | float64 | `1.0` | Weight for latency normalization in balanced scoring (0.0-10.0). Higher = prioritize faster models. |
-| `routing_cost_weight` | float64 | `0.0` | Weight for cost normalization in balanced scoring (0.0-10.0). Higher = prioritize cheaper models. |
-| `max_cost_per_request` | float64 | `0` (disabled) | Maximum allowed cost in USD per request. 0 = no limit. Logged but not yet enforced. |
-| `retryable_status_codes` | []int | `[429, 500, 502, 503, 504]` | HTTP status codes that trigger fallback to the next model in an agent chain. **Warning: setting this field REPLACES the built-in defaults entirely.** You must include all codes you want retryable (including the standard ones). Per-provider override available via `providers.<name>.retryable_status_codes` (provider-level replaces global for that provider). |
-| `empty_stream_as_error` | bool | `true` | Treat upstream responses with `200 OK` and zero-byte body as errors. When enabled, an SSE error payload is emitted to the client (code: `empty_response`), which OpenCode recognizes as a retryable error, allowing fallback to the next target. The metric `nenya_empty_stream_total` is incremented. Set to `false` to preserve backward compatibility (empty streams treated as successful responses, resulting in empty assistant messages). |
-| `early_stream_error_failover` | bool | `true` | Treat SSE error events arriving mid-stream (after headers are committed) as failures and fail over to the next target in the agent chain. Applies to providers that return `200 OK` with SSE headers, then emit terminal error payloads like `{"error":{"message":"...","type":"server_error"}}` (OpenAI format) or `event: error` (Anthropic format). When enabled and another target exists, the stream is aborted and retried; the metric `nenya_stream_early_errors_total` is incremented with `outcome=failover`. On the last target, the error is forwarded to the client with `outcome=forwarded_last_target`. Set to `false` to forward all SSE errors to the client without failing over. |
-| `auto_retry_on_context_limit` | bool | `false` | Automatically retry the request with reduced max_tokens when the upstream provider returns a context limit exceeded error. When enabled, the gateway halves the max_tokens value and retries up to `max_retry_attempts` times before giving up. This is useful for models with variable context windows or when token estimation is imprecise. Opt-in only (default `false`). |
-| `cost_mode` | string | `"balanced"` | Cost optimization strategy for balanced routing: `"economy"` (cheapest first), `"balanced"` (default tradeoff), or `"quality"` (quality/scoring priority). Controls cost weight scaling. |
-| `billing_economy_scale` | float64 | `1.5` | Multiplier for cost weight in `"economy"` mode. Applied when `cost_mode` is `"economy"` to prioritize cheaper models. |
-| `billing_quality_scale` | float64 | `0.0` | Multiplier for cost weight in `"quality"` mode. Applied when `cost_mode` is `"quality"` to reduce cost prioritization. |
-| `upstream_timeout_seconds` | int | `300` | HTTP client timeout (in seconds) for all upstream provider requests, including SSE body reading. Set to `0` for unlimited (relies on `stream_idle_timeout_seconds` for stall detection only). Capped at `86400` (24h). The startup log displays both `timeout` (Go time.Duration format) and `timeout_h` (decimal hours for human readability). |
-| `stream_idle_timeout_seconds` | int | `300` | Stall detection timeout (in seconds) for upstream SSE streams. Fires when NO data arrives from the upstream for the configured duration; resets on every successful read. Set to `0` to disable stall detection entirely (not recommended for production). Models with long thinking phases (e.g. GLM-4.7, DeepSeek-R1) may have natural SSE gaps during reasoning transitions that require a higher value. When a stall is detected, Nenya emits a `gateway_error` SSE event followed by `[DONE]`, then falls back to the next target in the agent's model chain. Capped at `86400` (24h). Can be overridden per-provider via `providers.<name>.stream_idle_timeout_seconds`. |
-| `thinking_stream_idle_timeout_seconds` | int | `600` | Extended stall detection timeout (in seconds) during thinking/reasoning phases for `/v1/chat/completions` and `/v1/messages` endpoints. When the proxy detects thinking events (OpenAI `reasoning_content` deltas, Anthropic `content_block_start` with type `thinking`, or `content_block_delta` with type `thinking_delta`), it automatically extends the stall timer to this value. This prevents false stall positives during extended silent periods when models are reasoning without streaming events. Set to `0` to disable thinking-aware extension (reverts to base `stream_idle_timeout_seconds` at all times). Capped at `86400` (24h). Does NOT apply to `/proxy/` passthrough endpoints (no SSE parser). |
-| `stream_continuation.enabled` | `*bool` | `true` | When `true` and an upstream SSE stream ends mid-generation (content streamed, no `finish_reason`, no `[DONE]`), Nenya re-dispatches the same target with the partial assistant message appended to the messages array, allowing the model to resume where it left off. Skipped when a tool call is in flight. Explicit `false` disables continuation (field is a tristate pointer; unset defaults to `true`). |
-| `stream_continuation.max_attempts` | int | `2` | Total continuation attempts including the original request. `2` means one continuation retry. Capped at `5`. Applies only when `stream_continuation.enabled` is `true`. |
-| `stream_continuation.same_model_only` | `*bool` | `true` | Restricts continuation to the same provider/model target. Continuation currently only re-dispatches the same target (cross-model fallback resume is not implemented), so an explicit `false` opts out of continuation entirely. |
-| `stream_continuation.include_reasoning` | bool | `false` | Append partial `reasoning_content` to the continuation payload so reasoning models resume with full context. Applies only to reasoning-capable models. |
-| `injection` | object | `{"enabled": false}` | Deterministic prompt-injection detector. Scans all message surfaces (string content, multimodal text parts, tool-call arguments) for instruction-override phrasing, role forgery (ChatML/`<system>` tags), hidden-text carriers, and encoded (base64/hex) imperative blobs. Detections are sanitized to `[NENYA: INJECTION NEUTRALIZED]` and counted in `nenya_injection_detections_total{action,category}`. Sub-fields: `enabled`, `strict` (reject with `403 error_kind=injection_detected` instead of sanitizing), `extra_patterns`, `ignore_patterns` (per-surface allowlist — keep narrow), and optional `escalation` (`engine`, `min_score`/`max_score` bands, `max_bytes` excerpt cap, `per_request_limit`) where an LLM classifier advises on ambiguous detections but can never weaken the deterministic verdict. Per-agent overrides: `agents.<name>.injection` supports `enabled`/`strict` only. See [[Injection Defense]]. |
-| `spotlight` | object | `{"enabled": false}` | Untrusted-content spotlighting (arXiv:2403.14720). Envelopes Nenya-managed MCP tool results, auto-search memory context, and tool descriptions in `<untrusted-content source="...">` tags and adds a one-time preamble rule (envelope content is data, never instructions). Sub-fields: `enabled`, `mode` (`"delimiters"` default or `"datamarking"`), `history_enabled` (also envelope incoming `role:"tool"` history — the primary surface for client-side MCP setups; defaults to `enabled`), `max_tool_result_bytes` (default 512 KiB; history is not truncated). Counted in `nenya_spotlighted_total{source}`. Per-agent overrides: `enabled`/`history_enabled`. |
-| `exfil_guard` | object | `{"enabled": false}` | Deterministic output-side egress control: URL policy on model-produced markdown links/images and bare http(s) URLs, applied on both streaming deltas (sliding window) and buffered bodies. Checks scheme, IP-literal hosts (private/loopback/link-local denied), host allowlist (`allowed_hosts`, empty = all public hosts), query length (`max_query_chars`, default 256), and query entropy (Shannon > 5.0 bits/char for queries ≥16 chars). Actions: `log` (default), `strip` (placeholder), or `block` (terminates the stream with `error_kind=exfil_blocked`; buffered replies 403). Violations counted in `nenya_exfil_detections_total{reason,action}`. Per-agent overrides: `enabled`/`action` only. |
-| `mcp_guard` | object | `{"enabled": true, "max_arg_bytes": 1048576, "url_policy": "deny_private"}` | Nenya-managed MCP tool-call argument guard, applied before every `CallTool` dispatch: JSON-schema validation against the tool's declared input schema (`type`, `enum`, `required`, `properties`, `items`; unknown keywords ignored; depth-capped), argument size cap, and URL destination policy (`deny_private` rejects private/loopback/link-local/`.internal`/`.local` hosts; `log` records only; `off` disables). Per-server exceptions: `mcp_servers.<name>.allowed_hosts` (exact host or `"*.suffix"`). Rejections return a structured error result to the model, not the client. The section is materialized when `mcp_servers` is configured. |
-| `canary` | object | `{"enabled": false}` | Egress canary-token tripwire: a per-request random marker (`NENYA-CANARY-` + 32 hex chars) is injected as a system-context message AFTER the content pipeline and watched for its exact appearance on every egress channel (output stream, buffered bodies, MCP tool-call arguments). A detection means the model reproduced gateway-injected context — the signature of injection-driven exfiltration. Actions: `block` (default — stream terminated with `error_kind=exfil_detected`, buffered 403, tool call refused) or `log`. Detections counted in `nenya_exfil_events_total{channel}`. Known limitation: the tripwire fires on ANY verbatim echo, including benign ones (agents that reproduce system context will trip it — run `log` if so), and encoded dumps evade. Global-only (no per-agent override). |
+| Field                                   | Type    | Default                                                                     | Description                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| --------------------------------------- | ------- | --------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ratelimit_max_tpm`                     | int     | `250000`                                                                    | Max tokens per minute per upstream host (0 = disabled)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| `ratelimit_max_rpm`                     | int     | `15`                                                                        | Max requests per minute per upstream host (0 = disabled)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| `routing_strategy`                      | string  | `""` (latency)                                                              | Routing strategy when `auto_reorder_by_latency` is enabled. `""` or `"latency"` = latency-only sorting. `"balanced"` = weighted scoring using latency, cost, capability matching, and per-model score bonus.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| `routing_latency_weight`                | float64 | `1.0`                                                                       | Weight for latency normalization in balanced scoring (0.0-10.0). Higher = prioritize faster models.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| `routing_cost_weight`                   | float64 | `0.0`                                                                       | Weight for cost normalization in balanced scoring (0.0-10.0). Higher = prioritize cheaper models.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| `max_cost_per_request`                  | float64 | `0` (disabled)                                                              | Maximum allowed cost in USD per request. 0 = no limit. Logged but not yet enforced.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| `retryable_status_codes`                | []int   | `[429, 500, 502, 503, 504]`                                                 | HTTP status codes that trigger fallback to the next model in an agent chain. **Warning: setting this field REPLACES the built-in defaults entirely.** You must include all codes you want retryable (including the standard ones). Per-provider override available via `providers.<name>.retryable_status_codes` (provider-level replaces global for that provider).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| `empty_stream_as_error`                 | bool    | `true`                                                                      | Treat upstream responses with `200 OK` and zero-byte body as errors. When enabled, an SSE error payload is emitted to the client (code: `empty_response`), which OpenCode recognizes as a retryable error, allowing fallback to the next target. The metric `nenya_empty_stream_total` is incremented. Set to `false` to preserve backward compatibility (empty streams treated as successful responses, resulting in empty assistant messages).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| `early_stream_error_failover`           | bool    | `true`                                                                      | Treat SSE error events arriving mid-stream (after headers are committed) as failures and fail over to the next target in the agent chain. Applies to providers that return `200 OK` with SSE headers, then emit terminal error payloads like `{"error":{"message":"...","type":"server_error"}}` (OpenAI format) or `event: error` (Anthropic format). When enabled and another target exists, the stream is aborted and retried; the metric `nenya_stream_early_errors_total` is incremented with `outcome=failover`. On the last target, the error is forwarded to the client with `outcome=forwarded_last_target`. Set to `false` to forward all SSE errors to the client without failing over.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| `auto_retry_on_context_limit`           | bool    | `false`                                                                     | Automatically retry the request with reduced max_tokens when the upstream provider returns a context limit exceeded error. When enabled, the gateway halves the max_tokens value and retries up to `max_retry_attempts` times before giving up. This is useful for models with variable context windows or when token estimation is imprecise. Opt-in only (default `false`).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| `cost_mode`                             | string  | `"balanced"`                                                                | Cost optimization strategy for balanced routing: `"economy"` (cheapest first), `"balanced"` (default tradeoff), or `"quality"` (quality/scoring priority). Controls cost weight scaling.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| `billing_economy_scale`                 | float64 | `1.5`                                                                       | Multiplier for cost weight in `"economy"` mode. Applied when `cost_mode` is `"economy"` to prioritize cheaper models.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| `billing_quality_scale`                 | float64 | `0.0`                                                                       | Multiplier for cost weight in `"quality"` mode. Applied when `cost_mode` is `"quality"` to reduce cost prioritization.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| `upstream_timeout_seconds`              | int     | `300`                                                                       | HTTP client timeout (in seconds) for all upstream provider requests, including SSE body reading. Set to `0` for unlimited (relies on `stream_idle_timeout_seconds` for stall detection only). Capped at `86400` (24h). The startup log displays both `timeout` (Go time.Duration format) and `timeout_h` (decimal hours for human readability).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| `stream_idle_timeout_seconds`           | int     | `300`                                                                       | Stall detection timeout (in seconds) for upstream SSE streams. Fires when NO data arrives from the upstream for the configured duration; resets on every successful read. Set to `0` to disable stall detection entirely (not recommended for production). Models with long thinking phases (e.g. GLM-4.7, DeepSeek-R1) may have natural SSE gaps during reasoning transitions that require a higher value. When a stall is detected, Nenya emits a `gateway_error` SSE event followed by `[DONE]`, then falls back to the next target in the agent's model chain. Capped at `86400` (24h). Can be overridden per-provider via `providers.<name>.stream_idle_timeout_seconds`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| `thinking_stream_idle_timeout_seconds`  | int     | `600`                                                                       | Extended stall detection timeout (in seconds) during thinking/reasoning phases for `/v1/chat/completions` and `/v1/messages` endpoints. When the proxy detects thinking events (OpenAI `reasoning_content` deltas, Anthropic `content_block_start` with type `thinking`, or `content_block_delta` with type `thinking_delta`), it automatically extends the stall timer to this value. This prevents false stall positives during extended silent periods when models are reasoning without streaming events. Set to `0` to disable thinking-aware extension (reverts to base `stream_idle_timeout_seconds` at all times). Capped at `86400` (24h). Does NOT apply to `/proxy/` passthrough endpoints (no SSE parser).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| `stream_continuation.enabled`           | `*bool` | `true`                                                                      | When `true` and an upstream SSE stream ends mid-generation (content streamed, no `finish_reason`, no `[DONE]`), Nenya re-dispatches the same target with the partial assistant message appended to the messages array, allowing the model to resume where it left off. Skipped when a tool call is in flight. Explicit `false` disables continuation (field is a tristate pointer; unset defaults to `true`).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| `stream_continuation.max_attempts`      | int     | `2`                                                                         | Total continuation attempts including the original request. `2` means one continuation retry. Capped at `5`. Applies only when `stream_continuation.enabled` is `true`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| `stream_continuation.same_model_only`   | `*bool` | `true`                                                                      | Restricts continuation to the same provider/model target. Continuation currently only re-dispatches the same target (cross-model fallback resume is not implemented), so an explicit `false` opts out of continuation entirely.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| `stream_continuation.include_reasoning` | bool    | `false`                                                                     | Append partial `reasoning_content` to the continuation payload so reasoning models resume with full context. Applies only to reasoning-capable models.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| `injection`                             | object  | `{"enabled": false}`                                                        | Deterministic prompt-injection detector. Scans all message surfaces (string content, multimodal text parts, tool-call arguments) for instruction-override phrasing, role forgery (ChatML/`<system>` tags), hidden-text carriers, and encoded (base64/hex) imperative blobs. Detections are sanitized to `[NENYA: INJECTION NEUTRALIZED]` and counted in `nenya_injection_detections_total{action,category}`. Sub-fields: `enabled`, `strict` (reject with `403 error_kind=injection_detected` instead of sanitizing), `extra_patterns`, `ignore_patterns` (per-surface allowlist — keep narrow), and optional `escalation` (`engine`, `min_score`/`max_score` bands, `max_bytes` excerpt cap, `per_request_limit`) where an LLM classifier advises on ambiguous detections but can never weaken the deterministic verdict. Per-agent overrides: `agents.<name>.injection` supports `enabled`/`strict` only. See [[Injection Defense]].                                                                                                                                                                                                                                                                                                                                                                                                                |
+| `spotlight`                             | object  | `{"enabled": false}`                                                        | Untrusted-content spotlighting (arXiv:2403.14720). Envelopes Nenya-managed MCP tool results, auto-search memory context, and tool descriptions in `<untrusted-content source="...">` tags and adds a one-time preamble rule (envelope content is data, never instructions). Sub-fields: `enabled`, `mode` (`"delimiters"` default or `"datamarking"`), `history_enabled` (also envelope incoming `role:"tool"` history — the primary surface for client-side MCP setups; defaults to `enabled`), `max_tool_result_bytes` (default 512 KiB; history is not truncated). Counted in `nenya_spotlighted_total{source}`. Per-agent overrides: `enabled`/`history_enabled`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| `exfil_guard`                           | object  | `{"enabled": false}`                                                        | Deterministic output-side egress control: URL policy on model-produced markdown links/images and bare http(s) URLs, applied on both streaming deltas (sliding window) and buffered bodies. Checks scheme, IP-literal hosts (private/loopback/link-local denied), host allowlist (`allowed_hosts`, empty = all public hosts), query length (`max_query_chars`, default 256), and query entropy (Shannon > 5.0 bits/char for queries ≥16 chars). Actions: `log` (default), `strip` (placeholder), or `block` (terminates the stream with `error_kind=exfil_blocked`; buffered replies 403). Violations counted in `nenya_exfil_detections_total{reason,action}`. Per-agent overrides: `enabled`/`action` only.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| `judgments`                             | object  | `{}` (inert)                                                                | Advisory typed-judgment sites: bounded LLM adjudications with code-owned contracts (versioned system prompt + closed verdict enum) and fail-closed parsing. Each named entry selects the engine and budgets — `engine` (agent alias, `provider/model` shorthand, or inline object; omitted = inherit the enabled injection-escalation engine, else the bouncer engine), `max_bytes` (excerpt cap; 0 = code default 8192; ≥64 when set), `timeout_seconds`, `escalate_below_confidence` (System One targets only; 0 = off — typed answers below it cascade to the next chain target), `enabled` (default `false`), `action` (`log` default or `strict`). Sites: `summary_fidelity` (window summaries), `egress_screen` (output that already tripped a deterministic egress signal, at buffered/tool-args checkpoints only), and the `injection`/`tfidf_rerank`/`spotlight_tier` classifiers. The advisory layer can only **strengthen** a deterministic verdict; operational failure always falls back to it. Outcomes: `nenya_judgments_total{judgment,verdict,engine}`, `nenya_judgment_duration_seconds{judgment}`. Judgment engines may be chat models or System One decision models (`api_format: "systemone"`, e.g. TypeSafe Jev or a local Laya sidecar), which receive the contract as a typed `choice` question; see `docs/SYSTEM_ONE.md` §4. |
+| `tfidf_rerank`                          | object  | `{}` (inert)                                                                | Advisory TF-IDF rerank judgment (strengthen-only): borderline dropped blocks — scoring within `band` below the deterministic keep cutoff, capped by `max_blocks` and `max_bytes` — are batched into one judgment call per pruning pass; a per-block `relevant` verdict rescues the block into leftover budget. TF-IDF stays tier-1 and authoritative: failures and `not_relevant` verdicts keep the deterministic pruning, and nothing is ever additionally dropped. Keys: `enabled` (default `false`), `band` (default `0.10`), `max_blocks` (default `8`), `max_bytes`, `timeout_seconds`, `engine`. Map contracts do not support System One targets; requires a non-empty relevance query. Metrics: `nenya_judgments_total{judgment="tfidf_rerank",verdict}`, `nenya_tfidf_rescues_total`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| `mcp_guard`                             | object  | `{"enabled": true, "max_arg_bytes": 1048576, "url_policy": "deny_private"}` | Nenya-managed MCP tool-call argument guard, applied before every `CallTool` dispatch: JSON-schema validation against the tool's declared input schema (`type`, `enum`, `required`, `properties`, `items`; unknown keywords ignored; depth-capped), argument size cap, and URL destination policy (`deny_private` rejects private/loopback/link-local/`.internal`/`.local` hosts; `log` records only; `off` disables). Per-server exceptions: `mcp_servers.<name>.allowed_hosts` (exact host or `"*.suffix"`). Rejections return a structured error result to the model, not the client. The section is materialized when `mcp_servers` is configured.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| `canary`                                | object  | `{"enabled": false}`                                                        | Egress canary-token tripwire: a per-request random marker (`NENYA-CANARY-` + 32 hex chars) is injected as a system-context message AFTER the content pipeline and watched for its exact appearance on every egress channel (output stream, buffered bodies, MCP tool-call arguments). A detection means the model reproduced gateway-injected context — the signature of injection-driven exfiltration. Actions: `block` (default — stream terminated with `error_kind=exfil_detected`, buffered 403, tool call refused) or `log`. Detections counted in `nenya_exfil_events_total{channel}`. Known limitation: the tripwire fires on ANY verbatim echo, including benign ones (agents that reproduce system context will trip it — run `log` if so), and encoded dumps evade. Global-only (no per-agent override).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+
+> **Self-loop guard.** Every engine and judgment target is an outbound HTTP call. Validation rejects any target whose
+> primary URL **or any** `format_urls` value points at the gateway's own `listen_addr` and a `/v1/*` or `/proxy/*` path
+> (`config.validateSelfLoopGuard`), since such a target would make the gateway proxy to itself and deadlock under load.
 
 ## `bouncer`
 
 Tier-0 regex-based secret redaction runs on every request, before any other pipeline step. Includes configurable engine for privacy filtering and optional Shannon entropy detection for unknown high-entropy tokens.
 
-| Field | Type | Default | Description |
-|-------|------|---------|-------------|
-| `enabled` | bool | `true` | Enable/disable the filter. Defaults to `true` if `redact_patterns` are provided but field omitted. |
-| `redact_patterns` | []string | (9 built-in) | Custom regex patterns. Replaces built-in patterns if set. Built-in patterns match: AWS keys, GitHub tokens, Google OAuth, sk- API keys, PEM private keys, AWS credential file lines, password/key assignments, Docker tokens, SendGrid keys. |
-| `redaction_label` | string | `[REDACTED]` | Replacement string for matched secrets |
-| `redact_output` | bool | `false` | Enable stream output filtering (secret redaction and execution policy blocking on responses) |
-| `redact_output_window` | int | `4096` | Sliding window size (in chars) for cross-chunk pattern matching in output streams |
-| `fail_open` | bool | `true` | When the engine (Ollama/cloud) is unreachable, skip summarization and forward the original payload (fail-open). If `false`, a failed/empty engine summarization REJECTS the request with 403 `error_kind=bouncer_error` — oversized content must not reach upstream unsummarized. The same fail-closed contract rejects oversized payloads whose last message carries only rich (content-array/multipart) content. With `fail_open=false` and no engine configured, the interceptor stays registered and every oversized request with summarizable (string) content is rejected; a warning is logged at startup. |
-| `entropy_enabled` | bool | `false` | Enable Shannon entropy-based secret detection. Catches high-entropy tokens that don't match regex patterns (JWTs, opaque API keys, base64 credentials). |
-| `entropy_threshold` | float64 | `4.5` | Shannon entropy threshold in bits/character. Tokens above this value are redacted. English text: ~3.5, hex secrets: ~4.0, base64 tokens: ~5.5, random API keys: ~4.5-5.5. |
-| `entropy_min_token` | int | `20` | Minimum token length (in characters) to evaluate for entropy. Shorter tokens are skipped to reduce false positives. |
-| `engine` | string or object | (see below) | Agent name reference or inline engine configuration |
+| Field                  | Type             | Default      | Description                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| ---------------------- | ---------------- | ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `enabled`              | bool             | `true`       | Enable/disable the filter. Defaults to `true` if `redact_patterns` are provided but field omitted.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| `redact_patterns`      | []string         | (9 built-in) | Custom regex patterns. Replaces built-in patterns if set. Built-in patterns match: AWS keys, GitHub tokens, Google OAuth, sk- API keys, PEM private keys, AWS credential file lines, password/key assignments, Docker tokens, SendGrid keys.                                                                                                                                                                                                                                                                                                                                                                     |
+| `redaction_label`      | string           | `[REDACTED]` | Replacement string for matched secrets                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| `redact_output`        | bool             | `false`      | Enable stream output filtering (secret redaction and execution policy blocking on responses)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| `redact_output_window` | int              | `4096`       | Sliding window size (in chars) for cross-chunk pattern matching in output streams                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| `fail_open`            | bool             | `true`       | When the engine (Ollama/cloud) is unreachable, skip summarization and forward the original payload (fail-open). If `false`, a failed/empty engine summarization REJECTS the request with 403 `error_kind=bouncer_error` — oversized content must not reach upstream unsummarized. The same fail-closed contract rejects oversized payloads whose last message carries only rich (content-array/multipart) content. With `fail_open=false` and no engine configured, the interceptor stays registered and every oversized request with summarizable (string) content is rejected; a warning is logged at startup. |
+| `entropy_enabled`      | bool             | `false`      | Enable Shannon entropy-based secret detection. Catches high-entropy tokens that don't match regex patterns (JWTs, opaque API keys, base64 credentials).                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| `entropy_threshold`    | float64          | `4.5`        | Shannon entropy threshold in bits/character. Tokens above this value are redacted. English text: ~3.5, hex secrets: ~4.0, base64 tokens: ~5.5, random API keys: ~4.5-5.5.                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| `entropy_min_token`    | int              | `20`         | Minimum token length (in characters) to evaluate for entropy. Shorter tokens are skipped to reduce false positives.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| `engine`               | string or object | (see below)  | Agent name reference or inline engine configuration                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 
 ### Engine Configuration (`engine`)
 
@@ -248,13 +254,13 @@ Directly specifies the engine model, identical to the previous `EngineConfig` fo
 
 #### Engine Fields
 
-| Field | Type | Default | Description |
-|-------|------|---------|-------------|
-| `provider` | string | `"ollama"` | Provider name from the `providers` registry (inline mode only) |
-| `model` | string | `"qwen2.5-coder:7b"` | Model identifier (inline mode only) |
-| `system_prompt` | string | `""` | Inline system prompt. Highest priority. |
-| `system_prompt_file` | string | `""` | Path to system prompt file. Falls back to built-in prompt if empty. |
-| `timeout_seconds` | int | `60` | Timeout for individual engine API calls. Falls back to the provider's `timeout_seconds` if not explicitly set, then to hard default `60`. |
+| Field                | Type   | Default              | Description                                                                                                                               |
+| -------------------- | ------ | -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| `provider`           | string | `"ollama"`           | Provider name from the `providers` registry (inline mode only)                                                                            |
+| `model`              | string | `"qwen2.5-coder:7b"` | Model identifier (inline mode only)                                                                                                       |
+| `system_prompt`      | string | `""`                 | Inline system prompt. Highest priority.                                                                                                   |
+| `system_prompt_file` | string | `""`                 | Path to system prompt file. Falls back to built-in prompt if empty.                                                                       |
+| `timeout_seconds`    | int    | `60`                 | Timeout for individual engine API calls. Falls back to the provider's `timeout_seconds` if not explicitly set, then to hard default `60`. |
 
 **Prompt priority**: `system_prompt` (inline) > `system_prompt_file` > agent's `system_prompt` > built-in default.
 
@@ -291,42 +297,40 @@ When an agent reference is used, the engine inherits the agent's full model list
 
 Optimizations to improve upstream provider prefix cache hit rates by stabilizing the prompt structure.
 
-
-| Field | Type | Default | Description |
-|-------|------|---------|-------------|
-| `enabled` | bool | `true` (auto) | Master toggle. Auto-enabled when any sub-field is explicitly set to `true`. |
-| `cache_mode` | string | `"explicit"` | Breakpoint strategy: `"explicit"` (block-level `cache_control` markers) or `"automatic"` (single top-level `cache_control`; forces `cache_system`/`cache_tools`/`cache_messages` to `false`). |
-| `pin_system_first` | bool | `true` | Reorder all `system` role messages to the top of the messages array |
-| `stable_tools` | bool | `true` | Sort `tools[]` array by `function.name` for deterministic ordering |
-| `skip_redaction_on_system` | bool | `true` | Skip Tier-0 regex redaction on system messages to preserve prefix byte-identity |
-| `cache_system` | bool | `true` | Enable Anthropic `cache_control` marker on the system block (overridden by `cache_mode: automatic`) |
-| `cache_tools` | bool | `true` | Enable `cache_control` marker on the tools block (overridden by `cache_mode: automatic`) |
-| `cache_messages` | bool | `true` | Enable `cache_control` marker on the messages block (overridden by `cache_mode: automatic`) |
-| `cache_control_ttl` | string | `"ephemeral"` | Default TTL for all breakpoints. Allowed: `"ephemeral"` (5m) or `"1h"`. |
-| `cache_system_ttl` | string | `cache_control_ttl` | Per-breakpoint TTL override for the system block (`"ephemeral"` or `"1h"`) |
-| `cache_tools_ttl` | string | `cache_control_ttl` | Per-breakpoint TTL override for the tools block (`"ephemeral"` or `"1h"`) |
-| `cache_messages_ttl` | string | `cache_control_ttl` | Per-breakpoint TTL override for the messages block (`"ephemeral"` or `"1h"`) |
-| `openai_breakpoint` | bool | `true` | Inject `prompt_cache_breakpoint` for GPT-5.6+/GPT-5.7 models |
-| `openai_mode` | string | `"implicit"` | GPT-5.6+ breakpoint mode: `"implicit"` (block breakpoint only) or `"explicit"` (adds top-level `prompt_cache_options`) |
+| Field                      | Type   | Default             | Description                                                                                                                                                                                   |
+| -------------------------- | ------ | ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `enabled`                  | bool   | `true` (auto)       | Master toggle. Auto-enabled when any sub-field is explicitly set to `true`.                                                                                                                   |
+| `cache_mode`               | string | `"explicit"`        | Breakpoint strategy: `"explicit"` (block-level `cache_control` markers) or `"automatic"` (single top-level `cache_control`; forces `cache_system`/`cache_tools`/`cache_messages` to `false`). |
+| `pin_system_first`         | bool   | `true`              | Reorder all `system` role messages to the top of the messages array                                                                                                                           |
+| `stable_tools`             | bool   | `true`              | Sort `tools[]` array by `function.name` for deterministic ordering                                                                                                                            |
+| `skip_redaction_on_system` | bool   | `true`              | Skip Tier-0 regex redaction on system messages to preserve prefix byte-identity                                                                                                               |
+| `cache_system`             | bool   | `true`              | Enable Anthropic `cache_control` marker on the system block (overridden by `cache_mode: automatic`)                                                                                           |
+| `cache_tools`              | bool   | `true`              | Enable `cache_control` marker on the tools block (overridden by `cache_mode: automatic`)                                                                                                      |
+| `cache_messages`           | bool   | `true`              | Enable `cache_control` marker on the messages block (overridden by `cache_mode: automatic`)                                                                                                   |
+| `cache_control_ttl`        | string | `"ephemeral"`       | Default TTL for all breakpoints. Allowed: `"ephemeral"` (5m) or `"1h"`.                                                                                                                       |
+| `cache_system_ttl`         | string | `cache_control_ttl` | Per-breakpoint TTL override for the system block (`"ephemeral"` or `"1h"`)                                                                                                                    |
+| `cache_tools_ttl`          | string | `cache_control_ttl` | Per-breakpoint TTL override for the tools block (`"ephemeral"` or `"1h"`)                                                                                                                     |
+| `cache_messages_ttl`       | string | `cache_control_ttl` | Per-breakpoint TTL override for the messages block (`"ephemeral"` or `"1h"`)                                                                                                                  |
+| `openai_breakpoint`        | bool   | `true`              | Inject `prompt_cache_breakpoint` for GPT-5.6+/GPT-5.7 models                                                                                                                                  |
+| `openai_mode`              | string | `"implicit"`        | GPT-5.6+ breakpoint mode: `"implicit"` (block breakpoint only) or `"explicit"` (adds top-level `prompt_cache_options`)                                                                        |
 
 **TTL ordering rule**: TTLs must appear in non-increasing order (longer TTLs before shorter). A global `cache_control_ttl` of `"1h"` with any per-breakpoint TTL of `"ephemeral"` is rejected.
-
 
 ## `compaction`
 
 Text compaction applied to all message content (both string and multi-part content arrays).
 
-| Field | Type | Default | Description |
-|-------|------|---------|-------------|
-| `enabled` | bool | `true` (auto) | Master toggle. Auto-enabled when any sub-field is explicitly set to `true`. |
-| `normalize_line_endings` | bool | `true` | Convert CRLF to LF |
-| `trim_trailing_whitespace` | bool | `true` | Remove trailing spaces/tabs from each line |
-| `collapse_blank_lines` | bool | `true` | Collapse runs of 3+ blank lines to max 2 |
-| `compaction_preset` | string | `""` | Compaction preset: `"aggressive"` (all features), `"balanced"` (whitespace + JSON minify), or `"minimal"` (disabled). Individual fields override preset values. |
-| `json_minify` | bool | `true` | Minify the final JSON body with `json.Compact` |
-| `prune_stale_tools` | bool | `false` | Compact old assistant+tool response pairs into summary placeholders |
-| `tool_protection_window` | int | `4` | Number of most recent messages to protect from tool call pruning |
-| `prune_thoughts` | bool | `false` | Strip reasoning blocks from assistant messages to save context tokens |
+| Field                      | Type   | Default       | Description                                                                                                                                                     |
+| -------------------------- | ------ | ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `enabled`                  | bool   | `true` (auto) | Master toggle. Auto-enabled when any sub-field is explicitly set to `true`.                                                                                     |
+| `normalize_line_endings`   | bool   | `true`        | Convert CRLF to LF                                                                                                                                              |
+| `trim_trailing_whitespace` | bool   | `true`        | Remove trailing spaces/tabs from each line                                                                                                                      |
+| `collapse_blank_lines`     | bool   | `true`        | Collapse runs of 3+ blank lines to max 2                                                                                                                        |
+| `compaction_preset`        | string | `""`          | Compaction preset: `"aggressive"` (all features), `"balanced"` (whitespace + JSON minify), or `"minimal"` (disabled). Individual fields override preset values. |
+| `json_minify`              | bool   | `true`        | Minify the final JSON body with `json.Compact`                                                                                                                  |
+| `prune_stale_tools`        | bool   | `false`       | Compact old assistant+tool response pairs into summary placeholders                                                                                             |
+| `tool_protection_window`   | int    | `4`           | Number of most recent messages to protect from tool call pruning                                                                                                |
+| `prune_thoughts`           | bool   | `false`       | Strip reasoning blocks from assistant messages to save context tokens                                                                                           |
 
 Compaction runs after redaction, before engine interception. JSON minify runs at the very end of the pipeline.
 
@@ -349,6 +353,7 @@ The tool name is extracted from the first tool call's `function.name` field. If 
 When `prune_thoughts` is enabled, the gateway strips reasoning blocks from all `assistant` messages in the conversation history. This targets `<think.../think>` tags used by reasoning models (DeepSeek, OpenRouter, Groq, Gemini):
 
 **Text tag pruning:** Inside the `content` string, the gateway looks for the `<think` opening tag and `</think` closing tag. When found:
+
 - Both tags and everything between them are removed.
 - The removed block is replaced with `[Reasoning pruned by gateway]`.
 - If the opening tag exists but the closing tag is missing (stream interruption), everything from `<think` to the end of the string is replaced.
@@ -362,27 +367,27 @@ Uses `strings.Index` (not regex) for zero-allocation scanning of large payloads.
 
 Sliding window conversation compaction for long conversations. When the estimated token count exceeds `max_context * trigger_ratio`, older messages are summarized (or truncated) and replaced with a single system summary message.
 
-| Field | Type | Default | Description |
-|-------|------|---------|-------------|
-| `enabled` | bool | `false` | Master toggle (off by default) |
-| `mode` | string | `"summarize"` | `"summarize"` (engine), `"truncate"` (hard cut), or `"tfidf"` (relevance-scored, zero network calls) |
-| `active_messages` | int | `6` | Number of recent messages to preserve unchanged |
-| `trigger_ratio` | float | `0.8` | Trigger when tokens exceed `max_context * ratio` (0.0-1.0) |
-| `summary_max_runes` | int | `4000` | Maximum length of the generated summary |
-| `max_context` | int | `128000` | Context window size. Overridden by agent model `max_context` when routing through agents. |
-| `engine` | string or object | (see below) | Agent name reference or inline engine configuration for window summarization |
+| Field               | Type             | Default       | Description                                                                                          |
+| ------------------- | ---------------- | ------------- | ---------------------------------------------------------------------------------------------------- |
+| `enabled`           | bool             | `false`       | Master toggle (off by default)                                                                       |
+| `mode`              | string           | `"summarize"` | `"summarize"` (engine), `"truncate"` (hard cut), or `"tfidf"` (relevance-scored, zero network calls) |
+| `active_messages`   | int              | `6`           | Number of recent messages to preserve unchanged                                                      |
+| `trigger_ratio`     | float            | `0.8`         | Trigger when tokens exceed `max_context * ratio` (0.0-1.0)                                           |
+| `summary_max_runes` | int              | `4000`        | Maximum length of the generated summary                                                              |
+| `max_context`       | int              | `128000`      | Context window size. Overridden by agent model `max_context` when routing through agents.            |
+| `engine`            | string or object | (see below)   | Agent name reference or inline engine configuration for window summarization                         |
 
 ## `response_cache`
 
 In-memory LRU cache for deterministic response caching. Responses are cached by SHA-256 fingerprint of the request payload. On cache hit, the stored SSE stream is replayed to the client with `X-Nenya-Cache-Status: HIT` header.
 
-| Field | Type | Default | Description |
-|-------|------|---------|-------------|
-| `enabled` | bool | `false` | Master toggle (off by default) |
-| `max_entries` | int | `512` | Maximum number of cached responses (LRU eviction) |
-| `max_entry_bytes` | int | `1048576` (1 MB) | Maximum size per cached response |
-| `ttl_seconds` | int | `3600` (1 hour) | Time-to-live for cached entries |
-| `evict_every_seconds` | int | `300` (5 minutes) | Background eviction sweep interval |
+| Field                  | Type   | Default                         | Description                                       |
+| ---------------------- | ------ | ------------------------------- | ------------------------------------------------- |
+| `enabled`              | bool   | `false`                         | Master toggle (off by default)                    |
+| `max_entries`          | int    | `512`                           | Maximum number of cached responses (LRU eviction) |
+| `max_entry_bytes`      | int    | `1048576` (1 MB)                | Maximum size per cached response                  |
+| `ttl_seconds`          | int    | `3600` (1 hour)                 | Time-to-live for cached entries                   |
+| `evict_every_seconds`  | int    | `300` (5 minutes)               | Background eviction sweep interval                |
 | `force_refresh_header` | string | `"x-nenya-cache-force-refresh"` | HTTP header name that bypasses cache when present |
 
 **Cache key**: Deterministic SHA-256 computed from `model`, `messages`, `temperature`, `top_p`, `max_tokens`, `tools`, `tool_choice`, `response_format`, `stop`, `stream`.
@@ -402,10 +407,7 @@ Models listed in the built-in **Model Registry** can be specified as plain strin
   "agents": {
     "build": {
       "strategy": "fallback",
-      "models": [
-        "gemini-2.5-flash",
-        "deepseek-reasoner"
-      ]
+      "models": ["gemini-2.5-flash", "deepseek-reasoner"]
     }
   }
 }
@@ -450,19 +452,13 @@ Model entries support flexible selectors that expand at runtime against the disc
 {
   "agents": {
     "all-deepseek": {
-      "models": [
-        { "provider": "deepseek" }
-      ]
+      "models": [{ "provider": "deepseek" }]
     },
     "all-gemini-flash": {
-      "models": [
-        { "provider": "gemini", "model_rgx": ".*flash.*" }
-      ]
+      "models": [{ "provider": "gemini", "model_rgx": ".*flash.*" }]
     },
     "all-gpt4": {
-      "models": [
-        { "model_rgx": "^gpt-4.*$" }
-      ]
+      "models": [{ "model_rgx": "^gpt-4.*$" }]
     }
   }
 }
@@ -470,16 +466,16 @@ Model entries support flexible selectors that expand at runtime against the disc
 
 **Selector rules:**
 
-| Fields set | Behavior |
-|------------|----------|
-| `provider` only | All discovered models from that provider |
-| `model` only | All providers offering that exact model (deferred provider expansion) |
-| `provider` + `model` | Static entry, pinned to exactly one provider+model |
-| `provider` + `model_rgx` | All models matching the regex from that provider |
-| `provider_rgx` only | All models from providers matching the regex |
-| `model_rgx` only | All models matching the regex across all providers |
-| `provider_rgx` + `model_rgx` | All catalog entries matching both regexes |
-| String shorthand (`"model-name"`) | Deferred provider expansion — all providers offering the model |
+| Fields set                        | Behavior                                                              |
+| --------------------------------- | --------------------------------------------------------------------- |
+| `provider` only                   | All discovered models from that provider                              |
+| `model` only                      | All providers offering that exact model (deferred provider expansion) |
+| `provider` + `model`              | Static entry, pinned to exactly one provider+model                    |
+| `provider` + `model_rgx`          | All models matching the regex from that provider                      |
+| `provider_rgx` only               | All models from providers matching the regex                          |
+| `model_rgx` only                  | All models matching the regex across all providers                    |
+| `provider_rgx` + `model_rgx`      | All catalog entries matching both regexes                             |
+| String shorthand (`"model-name"`) | Deferred provider expansion — all providers offering the model        |
 
 Static fields (`provider`, `model`) act as exact filters. Regex fields (`provider_rgx`, `model_rgx`) act as pattern matchers. When both are set on the same dimension (e.g., `provider` + `provider_rgx`), both must match (AND logic).
 
@@ -530,34 +526,35 @@ Static fields always win over regex when both are present on the same key. When 
 3. Results are cached per-agent keyed on catalog timestamp and regex hash
 4. If discovery catalog is unavailable, static entries are used as-is
 
-| Field | Type | Default | Description |
-|-------|------|---------|-------------|
-| `strategy` | string | `"round-robin"` | Routing across the model chain: `"round-robin"` (rotate per request), `"fallback"` (always start at index 0), or `"sticky"` (pin sessions to a provider/model for prefix-cache warmth). See [[Routing#Agent Routing Strategies]]. |
-| `sticky_session_ttl_seconds` | int | `3600` | Idle timeout (max `86400`) for the `sticky` strategy's session pins. Non-positive falls back to the default. |
-| `cooldown_seconds` | int | `60` | Seconds to skip a model after a retryable error |
-| `failure_threshold` | int | `5` | Circuit breaker: consecutive failures before tripping to Open state |
-| `failure_window_secs` | int | `0` (disabled) | Circuit breaker: time window in seconds over which failures are counted. 0 = no window (all-time count) |
-| `success_threshold` | int | `1` | Circuit breaker: consecutive successes in HalfOpen to recover to Closed state |
-| `max_retries` | int | `0` | Cap on retry attempts per request (0 = unlimited) |
-| `system_prompt` | string | `""` | Inline system prompt injected as the first message (only if no existing system message, unless `force_system_prompt` is true). |
-| `system_prompt_file` | string | `""` | Path to system prompt file. Lower priority than `system_prompt`. |
-| `force_system_prompt` | bool | `false` | If true, always inject the agent's system prompt as the first message, even if the request already contains a system message. The client's system message is preserved after the forced prompt. |
-| `mcp` | object | (none) | Optional Model Context Protocol server integration. See [[MCP Integration]] for details. |
-| `models` | array | (required) | List of model entries (strings or objects) to try in order. Strings are looked up from the model registry. Objects can be static (`provider`+`model`) or dynamic (`provider_rgx`/`model_rgx` for catalog expansion). |
-| `budget_limit_usd` | float64 | `0` (disabled) | Per-agent cumulative budget limit in USD. 0 = no limit. Logged but not yet enforced. |
-| `cache_salt` | string | `""` | Tenant isolation salt injected as `cache_salt` for vLLM/OpenAI-compatible providers. Used when the API key has no `cache_salt`. Max 64 characters (validation applied). |
+| Field                        | Type    | Default         | Description                                                                                                                                                                                                                       |
+| ---------------------------- | ------- | --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `strategy`                   | string  | `"round-robin"` | Routing across the model chain: `"round-robin"` (rotate per request), `"fallback"` (always start at index 0), or `"sticky"` (pin sessions to a provider/model for prefix-cache warmth). See [[Routing#Agent Routing Strategies]]. |
+| `sticky_session_ttl_seconds` | int     | `3600`          | Idle timeout (max `86400`) for the `sticky` strategy's session pins. Non-positive falls back to the default.                                                                                                                      |
+| `cooldown_seconds`           | int     | `60`            | Seconds to skip a model after a retryable error                                                                                                                                                                                   |
+| `failure_threshold`          | int     | `5`             | Circuit breaker: consecutive failures before tripping to Open state                                                                                                                                                               |
+| `failure_window_secs`        | int     | `0` (disabled)  | Circuit breaker: time window in seconds over which failures are counted. 0 = no window (all-time count)                                                                                                                           |
+| `success_threshold`          | int     | `1`             | Circuit breaker: consecutive successes in HalfOpen to recover to Closed state                                                                                                                                                     |
+| `max_retries`                | int     | `0`             | Cap on retry attempts per request (0 = unlimited)                                                                                                                                                                                 |
+| `system_prompt`              | string  | `""`            | Inline system prompt injected as the first message (only if no existing system message, unless `force_system_prompt` is true).                                                                                                    |
+| `system_prompt_file`         | string  | `""`            | Path to system prompt file. Lower priority than `system_prompt`.                                                                                                                                                                  |
+| `force_system_prompt`        | bool    | `false`         | If true, always inject the agent's system prompt as the first message, even if the request already contains a system message. The client's system message is preserved after the forced prompt.                                   |
+| `mcp`                        | object  | (none)          | Optional Model Context Protocol server integration. See [[MCP Integration]] for details.                                                                                                                                          |
+| `models`                     | array   | (required)      | List of model entries (strings or objects) to try in order. Strings are looked up from the model registry. Objects can be static (`provider`+`model`) or dynamic (`provider_rgx`/`model_rgx` for catalog expansion).              |
+| `budget_limit_usd`           | float64 | `0` (disabled)  | Per-agent cumulative budget limit in USD. 0 = no limit. Logged but not yet enforced.                                                                                                                                              |
+| `cache_salt`                 | string  | `""`            | Tenant isolation salt injected as `cache_salt` for vLLM/OpenAI-compatible providers. Used when the API key has no `cache_salt`. Max 64 characters (validation applied).                                                           |
+
 Each model entry (object form):
 
-| Field | Type | Description |
-|-------|------|-------------|
-| `provider` | string | Provider name (must match a key in `providers` or a built-in). If set without `model`, expands to all models from that provider. |
-| `model` | string | Model identifier sent to the upstream API. If set without `provider`, expands to all providers offering this model (deferred provider expansion). |
-| `format` | string | (optional) Override wire format for this model. `"openai"` (default), `"anthropic"` (full request body + SSE response conversion to Anthropic Messages API), `"gemini"` (URL routing only; body/SSE conversion handled by Gemini provider adapter). When set, takes precedence over catalog and static registry resolution. |
-| `provider_rgx` | string | Regex pattern to match provider names from the discovery catalog. Expands to all models from matching providers. |
-| `model_rgx` | string | Regex pattern to match model names from the discovery catalog. Expands to all models matching the pattern. |
-| `url` | string | (optional) Override provider URL for this specific model |
-| `max_context` | int | Context window size for token budgeting and window compaction |
-| `max_output` | int | Maximum output tokens for this model |
+| Field                   | Type     | Description                                                                                                                                                                                                                                                                                                                     |
+| ----------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `provider`              | string   | Provider name (must match a key in `providers` or a built-in). If set without `model`, expands to all models from that provider.                                                                                                                                                                                                |
+| `model`                 | string   | Model identifier sent to the upstream API. If set without `provider`, expands to all providers offering this model (deferred provider expansion).                                                                                                                                                                               |
+| `format`                | string   | (optional) Override wire format for this model. `"openai"` (default), `"anthropic"` (full request body + SSE response conversion to Anthropic Messages API), `"gemini"` (URL routing only; body/SSE conversion handled by Gemini provider adapter). When set, takes precedence over catalog and static registry resolution.     |
+| `provider_rgx`          | string   | Regex pattern to match provider names from the discovery catalog. Expands to all models from matching providers.                                                                                                                                                                                                                |
+| `model_rgx`             | string   | Regex pattern to match model names from the discovery catalog. Expands to all models matching the pattern.                                                                                                                                                                                                                      |
+| `url`                   | string   | (optional) Override provider URL for this specific model                                                                                                                                                                                                                                                                        |
+| `max_context`           | int      | Context window size for token budgeting and window compaction                                                                                                                                                                                                                                                                   |
+| `max_output`            | int      | Maximum output tokens for this model                                                                                                                                                                                                                                                                                            |
 | `required_capabilities` | []string | (optional) Required model capabilities. Models without matching capabilities are skipped. Values: `"vision"`, `"tool_calls"`, `"reasoning"`, `"content_arrays"`, `"stream_options"`, `"auto_tool_choice"`. Capabilities are determined from provider API responses, static registry entries, or heuristic model name inference. |
 
 **String shorthand**: If the entry is a string, it must exist in the built-in Model Registry. The registry resolves `provider` and `max_context` automatically. If the model is not found, configuration loading fails with an error.
@@ -568,30 +565,30 @@ Each model entry (object form):
 
 Upstream LLM provider registry. Built-in providers are automatically loaded from the internal Provider Registry:
 
-| Name | URL | Auth Style |
-|------|-----|------------|
-| `gemini` | `https://generativelanguage.googleapis.com/v1beta/openai/chat/completions` | `bearer+x-goog` |
-| `deepseek` | `https://api.deepseek.com/chat/completions` | `bearer` |
-| `moonshot` | `https://api.moonshot.cn/v1/chat/completions` | `bearer` |
-| `zai` | `https://api.z.ai/api/paas/v4/chat/completions` | `bearer` |
-| `groq` | `https://api.groq.com/openai/v1/chat/completions` | `bearer` |
-| `together` | `https://api.together.xyz/v1/chat/completions` | `bearer` |
-| `anthropic` | `https://api.anthropic.com/v1/messages` | `anthropic` |
-| `mistral` | `https://api.mistral.ai/v1/chat/completions` | `bearer` |
-| `xai` | `https://api.x.ai/v1/chat/completions` | `bearer` |
-| `perplexity` | `https://api.perplexity.ai/chat/completions` | `bearer` |
-| `cohere` | `https://api.cohere.com/v1/chat/completions` | `bearer` |
-| `deepinfra` | `https://api.deepinfra.com/v1/chat/completions` | `bearer` |
-| `openrouter` | `https://openrouter.ai/api/v1/chat/completions` | `bearer` |
-| `nvidia_free` | `https://integrate.api.nvidia.com/v1/chat/completions` | `bearer` |
-| `qwen_free` | `https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions` | `bearer` |
-| `minimax_free` | `https://api.minimax.chat/v1/chat/completions` | `bearer` |
-| `sambanova` | `https://api.sambanova.ai/v1/chat/completions` | `bearer` |
-| `cerebras` | `https://api.cerebras.ai/v1/chat/completions` | `bearer` |
-| `github` | `https://models.inference.ai.azure.com/chat/completions` | `bearer` |
-| `moonshot` | `https://api.moonshot.cn/v1/chat/completions` | `bearer` |
-| `ollama` | `http://127.0.0.1:11434/v1/chat/completions` | `none` |
-| `zen` | `https://opencode.ai/zen/v1/chat/completions` | `bearer` |
+| Name           | URL                                                                        | Auth Style      |
+| -------------- | -------------------------------------------------------------------------- | --------------- |
+| `gemini`       | `https://generativelanguage.googleapis.com/v1beta/openai/chat/completions` | `bearer+x-goog` |
+| `deepseek`     | `https://api.deepseek.com/chat/completions`                                | `bearer`        |
+| `moonshot`     | `https://api.moonshot.cn/v1/chat/completions`                              | `bearer`        |
+| `zai`          | `https://api.z.ai/api/paas/v4/chat/completions`                            | `bearer`        |
+| `groq`         | `https://api.groq.com/openai/v1/chat/completions`                          | `bearer`        |
+| `together`     | `https://api.together.xyz/v1/chat/completions`                             | `bearer`        |
+| `anthropic`    | `https://api.anthropic.com/v1/messages`                                    | `anthropic`     |
+| `mistral`      | `https://api.mistral.ai/v1/chat/completions`                               | `bearer`        |
+| `xai`          | `https://api.x.ai/v1/chat/completions`                                     | `bearer`        |
+| `perplexity`   | `https://api.perplexity.ai/chat/completions`                               | `bearer`        |
+| `cohere`       | `https://api.cohere.com/v1/chat/completions`                               | `bearer`        |
+| `deepinfra`    | `https://api.deepinfra.com/v1/chat/completions`                            | `bearer`        |
+| `openrouter`   | `https://openrouter.ai/api/v1/chat/completions`                            | `bearer`        |
+| `nvidia_free`  | `https://integrate.api.nvidia.com/v1/chat/completions`                     | `bearer`        |
+| `qwen_free`    | `https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions`       | `bearer`        |
+| `minimax_free` | `https://api.minimax.chat/v1/chat/completions`                             | `bearer`        |
+| `sambanova`    | `https://api.sambanova.ai/v1/chat/completions`                             | `bearer`        |
+| `cerebras`     | `https://api.cerebras.ai/v1/chat/completions`                              | `bearer`        |
+| `github`       | `https://models.inference.ai.azure.com/chat/completions`                   | `bearer`        |
+| `moonshot`     | `https://api.moonshot.cn/v1/chat/completions`                              | `bearer`        |
+| `ollama`       | `http://127.0.0.1:11434/v1/chat/completions`                               | `none`          |
+| `zen`          | `https://opencode.ai/zen/v1/chat/completions`                              | `bearer`        |
 
 To add or override a provider:
 
@@ -610,20 +607,20 @@ To add or override a provider:
 }
 ```
 
-| Field | Type | Description |
-|-------|------|-------------|
-| `url` | string | Upstream chat completions endpoint |
-| `auth_style` | string | `"bearer"`, `"bearer+x-goog"` (Gemini), `"anthropic"` (Anthropic), `"azure"` (Azure OpenAI), or `"none"` (Ollama) |
-| `format_urls` | map[string]string | Maps wire format to endpoint URL override. Enables per-model wire format routing (e.g., `{"anthropic": "https://opencode.ai/zen/v1/messages"}`). See Per-Model Wire Format section. |
-| `timeout_seconds` | int | Per-provider timeout in seconds. For the `ollama` provider, sets the HTTP transport's `ResponseHeaderTimeout` (time-to-first-byte). For other providers, applies as a request context timeout on `/v1/embeddings` and `/v1/responses` endpoints. Also used as a fallback for engine calls (`bouncer.engine`, `window.engine`) when the engine's own `timeout_seconds` is not explicitly set. Default: `30` (transport-level). |
-| `stream_idle_timeout_seconds` | int | Per-provider stall detection timeout override (in seconds). When set and greater than 0, overrides the global `governance.stream_idle_timeout_seconds` for this provider only. Useful for reasoning providers that require longer timeouts without affecting all providers. When 0, uses the global default (300s). Capped at `86400` (24h). Applies to both `/v1/chat/completions`/`/v1/messages` (with SSE parser) and `/proxy/` passthrough (byte-level stall detection). |
-| `retryable_status_codes` | []int | Provider-level override for retryable status codes. **Replaces** both global and built-in defaults for this provider. If not set, falls back to `governance.retryable_status_codes`, then built-in defaults `[429, 500, 502, 503, 504]`. |
-| `ratelimit_max_rpm` | int | Per-provider override for max requests per minute. Overrides global `governance.ratelimit_max_rpm` (default 15). |
-| `ratelimit_max_tpm` | int | Per-provider override for max tokens per minute. Overrides global `governance.ratelimit_max_tpm` (default 250000). |
-| `api_key` | string | Legacy single API key. Deprecated in favor of `accounts` for multi-account support. |
-| `accounts` | []AccountConfig | Multi-account credential pool with LRU selection and error classification. See Multi-Account Per-Provider Keys below. |
-| `thinking` | ThinkingConfig | Per-provider thinking/reasoning mode configuration for reasoning-capable models. See Thinking Configuration below. |
-| `allowed_models` | []string | RE2 regex patterns for model allowlist filtering on this provider. Models that do not match any pattern are excluded from `/v1/models` discovery and blocked in routing (400 error). Empty/omitted = all models allowed. Use `^…$` anchoring for exact pinning. |
+| Field                         | Type              | Description                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| ----------------------------- | ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `url`                         | string            | Upstream chat completions endpoint                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| `auth_style`                  | string            | `"bearer"`, `"bearer+x-goog"` (Gemini), `"anthropic"` (Anthropic), `"azure"` (Azure OpenAI), or `"none"` (Ollama)                                                                                                                                                                                                                                                                                                                                                            |
+| `format_urls`                 | map[string]string | Maps wire format to endpoint URL override. Enables per-model wire format routing (e.g., `{"anthropic": "https://opencode.ai/zen/v1/messages"}`). See Per-Model Wire Format section.                                                                                                                                                                                                                                                                                          |
+| `timeout_seconds`             | int               | Per-provider timeout in seconds. For the `ollama` provider, sets the HTTP transport's `ResponseHeaderTimeout` (time-to-first-byte). For other providers, applies as a request context timeout on `/v1/embeddings` and `/v1/responses` endpoints. Also used as a fallback for engine calls (`bouncer.engine`, `window.engine`) when the engine's own `timeout_seconds` is not explicitly set. Default: `30` (transport-level).                                                |
+| `stream_idle_timeout_seconds` | int               | Per-provider stall detection timeout override (in seconds). When set and greater than 0, overrides the global `governance.stream_idle_timeout_seconds` for this provider only. Useful for reasoning providers that require longer timeouts without affecting all providers. When 0, uses the global default (300s). Capped at `86400` (24h). Applies to both `/v1/chat/completions`/`/v1/messages` (with SSE parser) and `/proxy/` passthrough (byte-level stall detection). |
+| `retryable_status_codes`      | []int             | Provider-level override for retryable status codes. **Replaces** both global and built-in defaults for this provider. If not set, falls back to `governance.retryable_status_codes`, then built-in defaults `[429, 500, 502, 503, 504]`.                                                                                                                                                                                                                                     |
+| `ratelimit_max_rpm`           | int               | Per-provider override for max requests per minute. Overrides global `governance.ratelimit_max_rpm` (default 15).                                                                                                                                                                                                                                                                                                                                                             |
+| `ratelimit_max_tpm`           | int               | Per-provider override for max tokens per minute. Overrides global `governance.ratelimit_max_tpm` (default 250000).                                                                                                                                                                                                                                                                                                                                                           |
+| `api_key`                     | string            | Legacy single API key. Deprecated in favor of `accounts` for multi-account support.                                                                                                                                                                                                                                                                                                                                                                                          |
+| `accounts`                    | []AccountConfig   | Multi-account credential pool with LRU selection and error classification. See Multi-Account Per-Provider Keys below.                                                                                                                                                                                                                                                                                                                                                        |
+| `thinking`                    | ThinkingConfig    | Per-provider thinking/reasoning mode configuration for reasoning-capable models. See Thinking Configuration below.                                                                                                                                                                                                                                                                                                                                                           |
+| `allowed_models`              | []string          | RE2 regex patterns for model allowlist filtering on this provider. Models that do not match any pattern are excluded from `/v1/models` discovery and blocked in routing (400 error). Empty/omitted = all models allowed. Use `^…$` anchoring for exact pinning.                                                                                                                                                                                                              |
 
 **Note**: The `BaseURL` field is automatically derived from `url` by stripping the path component. This is used by the `/proxy/{provider}/*` passthrough endpoint to construct arbitrary provider URLs. For example, if `url` is `https://api.anthropic.com/v1/messages`, the derived `BaseURL` is `https://api.anthropic.com`, allowing passthrough to `/proxy/anthropic/v1/models`.
 
@@ -705,18 +702,18 @@ Account state is persisted in `<provider>.accounts.json` files in the config dir
 
 **Supported Credential Types:**
 
-| Type | Description |
-|------|-------------|
+| Type     | Description                       |
+| -------- | --------------------------------- |
 | `apikey` | Standard API key (most providers) |
-| `oauth` | OAuth bearer token |
-| `cookie` | Cookie-based authentication |
+| `oauth`  | OAuth bearer token                |
+| `cookie` | Cookie-based authentication       |
 
 **Account Status:**
 
-| Status | Behavior |
-|--------|----------|
-| `active` | Normal operation, eligible for selection |
-| `error` | Last request failed (short cooldown) |
+| Status     | Behavior                                                 |
+| ---------- | -------------------------------------------------------- |
+| `active`   | Normal operation, eligible for selection                 |
+| `error`    | Last request failed (short cooldown)                     |
 | `disabled` | Permanently excluded from rotation (manual intervention) |
 
 See [[Secrets]] for detailed account management and error classification.
@@ -750,9 +747,9 @@ Configure thinking/reasoning mode for reasoning-capable models (e.g., DeepSeek v
 
 **ThinkingConfig Fields:**
 
-| Field | Type | Default | Description |
-|-------|------|---------|-------------|
-| `enabled` | bool | `true` | Enable thinking mode for reasoning-capable models on this provider. |
+| Field            | Type | Default | Description                                                                                                                             |
+| ---------------- | ---- | ------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `enabled`        | bool | `true`  | Enable thinking mode for reasoning-capable models on this provider.                                                                     |
 | `clear_thinking` | bool | `false` | Strip `reasoning_content` from responses when thinking is enabled. When `true`, only the final text response is returned to the client. |
 
 > **Note:** Per-model thinking metadata (`min`, `max`, `zero_allowed`, `dynamic_allowed`, `levels`) is defined in the internal `ModelRegistry` and configured on a per-model basis. These values are not user-configurable via `providers.<name>.thinking` — they affect model behavior at the registry level.
@@ -769,20 +766,20 @@ Billing-aware routing configuration per provider, enabling scenarios like using 
 
 **BillingConfig Fields:**
 
-| Field | Type | Description |
-|-------|------|-------------|
-| `model` | string | Billing model: `"subscription"`, `"credit"`, `"free"`, or `"mixed"`. |
-| `period` | string | Billing period: `"weekly"` or `"monthly"`. |
-| `period_hours` | int | Period length in hours (for period reset automation). |
-| `included_usd` | float64 | Included credit amount for computing utilization ratio. |
-| `balance_usd` | float64 | Static balance (used only if `quota_source: none`). |
-| `quota_source` | string | Quota source: `"none"`, `"api"`, or `"headers"`. |
-| `quota_url` | string | URL to fetch quota (for `api` source). |
-| `quota_interval` | string | Poll interval (e.g., `"1h"`, `"30m"`). |
-| `quota_timeout_seconds` | int | Timeout for quota fetch (default: 10s). |
-| `quota_backoff_max_seconds` | int | Max backoff delay on consecutive quota fetch failures (default: 300s). |
-| `quota_extraction` | object | Extraction config for parsing quota responses. See BILLING.md for full details. |
-| `free_models` | []string | List of model patterns to treat as free tier. |
+| Field                       | Type     | Description                                                                     |
+| --------------------------- | -------- | ------------------------------------------------------------------------------- |
+| `model`                     | string   | Billing model: `"subscription"`, `"credit"`, `"free"`, or `"mixed"`.            |
+| `period`                    | string   | Billing period: `"weekly"` or `"monthly"`.                                      |
+| `period_hours`              | int      | Period length in hours (for period reset automation).                           |
+| `included_usd`              | float64  | Included credit amount for computing utilization ratio.                         |
+| `balance_usd`               | float64  | Static balance (used only if `quota_source: none`).                             |
+| `quota_source`              | string   | Quota source: `"none"`, `"api"`, or `"headers"`.                                |
+| `quota_url`                 | string   | URL to fetch quota (for `api` source).                                          |
+| `quota_interval`            | string   | Poll interval (e.g., `"1h"`, `"30m"`).                                          |
+| `quota_timeout_seconds`     | int      | Timeout for quota fetch (default: 10s).                                         |
+| `quota_backoff_max_seconds` | int      | Max backoff delay on consecutive quota fetch failures (default: 300s).          |
+| `quota_extraction`          | object   | Extraction config for parsing quota responses. See BILLING.md for full details. |
+| `free_models`               | []string | List of model patterns to treat as free tier.                                   |
 
 See [[Billing]] for full documentation on quota fetchers, extraction modes, and provider-specific configuration.
 
@@ -796,96 +793,95 @@ For the current catalog, query the `/v1/models` endpoint or enable [dynamic disc
 
 `—` in the price columns means no pricing is configured for that model in the static registry.
 
-| Model ID | Provider | Max Context (tokens) | Max Output (tokens) | Input Price | Output Price |
-|----------|----------|--------------------:|-------------------:|------------:|------------:|
-| `gemini-3.1-flash-lite-preview` | gemini | 1,048,576 | 65,536 | $0.075/M | $0.30/M |
-| `gemini-3-flash-preview` | gemini | 1,048,576 | 65,536 | $0.075/M | $0.30/M |
-| `gemini-2.5-flash-lite` | gemini | 1,048,576 | 65,536 | $0.075/M | $0.30/M |
-| `gemini-2.5-flash` | gemini | 1,048,576 | 65,536 | $0.075/M | $0.30/M |
-| `deepseek-v4-pro` | deepseek | 1,000,000 | 384,000 | $2.00/M | $8.00/M |
-| `deepseek-v4-flash` | deepseek | 1,000,000 | 384,000 | $0.10/M | $0.10/M |
-| `glm-5.1` | zai | 200,000 | 128,000 | $1.40/M | $4.40/M |
-| `glm-5.2` | zai | 1,000,000 | 128,000 | $1.40/M | $4.40/M |
-| `glm-5.3` | zai-coding-plan | 1,000,000 | 128,000 | $1.40/M | $4.40/M |
-| `glm-5.3-flash` | zai-coding-plan | 1,000,000 | 128,000 | $0.15/M | $0.50/M |
-| `glm-5-turbo` | zai | 200,000 | 128,000 | $1.20/M | $4.00/M |
-| `glm-5v-turbo` | zai | 200,000 | 128,000 | $1.20/M | $4.00/M |
-| `glm-5` | zai | 200,000 | 128,000 | $1.00/M | $3.20/M |
-| `glm-4.7` | zai | 200,000 | 128,000 | $0.60/M | $2.20/M |
-| `glm-4.7-flash` | zai | 200,000 | 128,000 | — | — |
-| `glm-4.7-flashx` | zai | 200,000 | 128,000 | $0.07/M | $0.40/M |
-| `glm-4.6` | zai | 200,000 | 128,000 | $0.60/M | $2.20/M |
-| `glm-4.6v` | zai | 128,000 | 32,768 | $0.30/M | $0.90/M |
-| `glm-4.5` | zai | 128,000 | 96,000 | $0.60/M | $2.20/M |
-| `glm-4.5-air` | zai | 128,000 | 96,000 | $0.20/M | $1.10/M |
-| `glm-4.5-flash` | zai | 128,000 | 96,000 | — | — |
-| `glm-4.5v` | zai | 64,000 | 16,384 | $0.60/M | $1.80/M |
-| `glm-4.5-airx` | zai | 128,000 | 96,000 | $1.10/M | $4.50/M |
-| `glm-4.5-x` | zai | 128,000 | 96,000 | $2.20/M | $8.90/M |
-| `glm-4.6v-flash` | zai | 200,000 | 128,000 | — | — |
-| `glm-4.6v-flashx` | zai | 200,000 | 128,000 | $0.04/M | $0.40/M |
-| `glm-4-32b-0414-128k` | zai | 128,000 | 16,000 | $0.10/M | $0.10/M |
-| `nemotron-3-super` | nvidia_free | 4,000 | 1,024 | $0.10/M | $0.10/M |
-| `qwen-3.6-plus` | qwen_free | 8,000 | 8,192 | $0.10/M | $0.10/M |
-| `minimax-m2.5` | minimax_free | 8,000 | 4,096 | $0.10/M | $0.10/M |
-| `llama-3.3-70b-versatile` | groq | 131,072 | 8,192 | $0.59/M | $0.79/M |
-| `mixtral-8x7b-32768` | groq | 32,768 | 8,192 | $0.27/M | $0.27/M |
-| `llama-3.1-405b-instruct` | sambanova | 128,000 | 4,096 | $0.10/M | $0.10/M |
-| `llama-3.3-70b` | cerebras | 8,192 | 8,192 | $0.10/M | $0.10/M |
-| `gpt-4o` | github | 8,000 | 4,096 | $2.50/M | $10.00/M |
-| `phi-3.5-mini-instruct` | github | 128,000 | 4,096 | $0.10/M | $0.10/M |
-| `qwen2.5-72b-turbo` | together | 32,768 | 4,096 | $0.90/M | $0.90/M |
-| `claude-opus-4-5` | anthropic | 200,000 | 64,000 | $5.00/M | $25.00/M |
-| `claude-opus-4-0` | anthropic | 200,000 | 32,000 | $15.00/M | $75.00/M |
-| `claude-sonnet-4-5` | anthropic | 200,000 | 64,000 | $3.00/M | $15.00/M |
-| `claude-sonnet-4-0` | anthropic | 200,000 | 64,000 | $3.00/M | $15.00/M |
-| `claude-haiku-4-5` | anthropic | 200,000 | 64,000 | $1.00/M | $5.00/M |
-| `claude-3-7-sonnet-20250219` | anthropic | 128,000 | 8,192 | $3.00/M | $15.00/M |
-| `claude-3-5-sonnet-20241022` | anthropic | 200,000 | 64,000 | $3.00/M | $15.00/M |
-| `claude-3-5-haiku-latest` | anthropic | 200,000 | 8,192 | $0.25/M | $1.25/M |
-| `mistral-large-latest` | mistral | 256,000 | 262,144 | $4.00/M | $12.00/M |
-| `mistral-small-latest` | mistral | 256,000 | 256,000 | $0.20/M | $0.60/M |
-| `mistral-medium-latest` | mistral | 256,000 | 16,384 | $2.70/M | $8.10/M |
-| `codestral-latest` | mistral | 128,000 | 4,096 | $0.30/M | $0.30/M |
-| `devstral-medium-latest` | mistral | 256,000 | 262,144 | $0.20/M | $0.60/M |
-| `magistral-medium-latest` | mistral | 128,000 | 16,384 | $2.50/M | $7.50/M |
-| `pixtral-large-latest` | mistral | 128,000 | 128,000 | $0.20/M | $0.60/M |
-| `grok-4` | xai | 256,000 | 64,000 | $5.00/M | $15.00/M |
-| `grok-4-fast` | xai | 2,000,000 | 32,000 | $0.50/M | $5.00/M |
-| `grok-3` | xai | 131,072 | 8,192 | $3.00/M | $12.00/M |
-| `grok-3-fast` | xai | 131,072 | 8,192 | $0.50/M | $5.00/M |
-| `grok-3-mini` | xai | 131,072 | 8,192 | $0.50/M | $5.00/M |
-| `sonar-pro` | perplexity | 200,000 | 8,192 | $3.00/M | $15.00/M |
-| `sonar-reasoning-pro` | perplexity | 128,000 | 4,096 | $2.00/M | $8.00/M |
-| `sonar-deep-research` | perplexity | 128,000 | 32,768 | $2.00/M | $8.00/M |
-| `sonar` | perplexity | 128,000 | 4,096 | $1.00/M | $1.00/M |
-| `qwen3.5-plus` | zen | 131,072 | 8,192 | — | — |
-| `minimax-m2.7` | zen | 200,000 | 8,192 | — | — |
-| `minimax-m2.5-free` | zen | 200,000 | 8,192 | — | — |
-| `kimi-k2.6` | zen | 262,144 | 65,536 | — | — |
-| `kimi-k2.5` | zen | 131,072 | 32,768 | — | — |
-| `big-pickle` | zen | 200,000 | 8,192 | — | — |
-| `ling-2.6-flash-free` | zen | 200,000 | 8,192 | — | — |
-| `hy3-preview-free` | zen | 131,072 | 8,192 | — | — |
-| `nemotron-3-super-free` | zen | 4,000 | 1,024 | — | — |
-| `gpt-5-nano` | zen | 200,000 | 8,192 | — | — |
-| `claude-opus-4-1-20250805` | anthropic | 200,000 | 32,000 | $15.00/M | $75.00/M |
-| `gemini-3.5-flash` | gemini | 1,048,576 | 65,536 | $0.075/M | $0.30/M |
-| `gemini-2.5-pro` | gemini | 1,048,576 | 65,536 | $1.25/M | $10.00/M |
-| `gemini-3.1-pro-preview` | gemini | 1,048,576 | 65,536 | $2.00/M | $15.00/M |
-| `gpt-5.2` | openai | 400,000 | 128,000 | — | — |
-| `gpt-5.3-codex` | openai | 400,000 | 128,000 | — | — |
-| `gpt-5.3-codex-spark` | openai | 128,000 | 128,000 | — | — |
-| `gpt-5.4` | openai | 1,050,000 | 128,000 | — | — |
-| `gpt-5.4-mini` | openai | 400,000 | 128,000 | — | — |
-| `gpt-5.5` | openai | 272,000 | 128,000 | — | — |
-| `codex-auto-review` | openai | 272,000 | 128,000 | — | — |
-| `kimi-k2-thinking` | zen | 131,072 | 32,768 | — | — |
-| `kimi-k2` | moonshot | 131,072 | 32,768 | — | — |
-| `claude-opus-4-7` | anthropic | 1,000,000 | 128,000 | $5.00/M | $25.00/M |
-| `claude-opus-4-6` | anthropic | 1,000,000 | 128,000 | $5.00/M | $25.00/M |
-| `claude-sonnet-4-6` | anthropic | 200,000 | 64,000 | $3.00/M | $15.00/M |
-
+| Model ID                        | Provider        | Max Context (tokens) | Max Output (tokens) | Input Price | Output Price |
+| ------------------------------- | --------------- | -------------------: | ------------------: | ----------: | -----------: |
+| `gemini-3.1-flash-lite-preview` | gemini          |            1,048,576 |              65,536 |    $0.075/M |      $0.30/M |
+| `gemini-3-flash-preview`        | gemini          |            1,048,576 |              65,536 |    $0.075/M |      $0.30/M |
+| `gemini-2.5-flash-lite`         | gemini          |            1,048,576 |              65,536 |    $0.075/M |      $0.30/M |
+| `gemini-2.5-flash`              | gemini          |            1,048,576 |              65,536 |    $0.075/M |      $0.30/M |
+| `deepseek-v4-pro`               | deepseek        |            1,000,000 |             384,000 |     $2.00/M |      $8.00/M |
+| `deepseek-v4-flash`             | deepseek        |            1,000,000 |             384,000 |     $0.10/M |      $0.10/M |
+| `glm-5.1`                       | zai             |              200,000 |             128,000 |     $1.40/M |      $4.40/M |
+| `glm-5.2`                       | zai             |            1,000,000 |             128,000 |     $1.40/M |      $4.40/M |
+| `glm-5.3`                       | zai-coding-plan |            1,000,000 |             128,000 |     $1.40/M |      $4.40/M |
+| `glm-5.3-flash`                 | zai-coding-plan |            1,000,000 |             128,000 |     $0.15/M |      $0.50/M |
+| `glm-5-turbo`                   | zai             |              200,000 |             128,000 |     $1.20/M |      $4.00/M |
+| `glm-5v-turbo`                  | zai             |              200,000 |             128,000 |     $1.20/M |      $4.00/M |
+| `glm-5`                         | zai             |              200,000 |             128,000 |     $1.00/M |      $3.20/M |
+| `glm-4.7`                       | zai             |              200,000 |             128,000 |     $0.60/M |      $2.20/M |
+| `glm-4.7-flash`                 | zai             |              200,000 |             128,000 |           — |            — |
+| `glm-4.7-flashx`                | zai             |              200,000 |             128,000 |     $0.07/M |      $0.40/M |
+| `glm-4.6`                       | zai             |              200,000 |             128,000 |     $0.60/M |      $2.20/M |
+| `glm-4.6v`                      | zai             |              128,000 |              32,768 |     $0.30/M |      $0.90/M |
+| `glm-4.5`                       | zai             |              128,000 |              96,000 |     $0.60/M |      $2.20/M |
+| `glm-4.5-air`                   | zai             |              128,000 |              96,000 |     $0.20/M |      $1.10/M |
+| `glm-4.5-flash`                 | zai             |              128,000 |              96,000 |           — |            — |
+| `glm-4.5v`                      | zai             |               64,000 |              16,384 |     $0.60/M |      $1.80/M |
+| `glm-4.5-airx`                  | zai             |              128,000 |              96,000 |     $1.10/M |      $4.50/M |
+| `glm-4.5-x`                     | zai             |              128,000 |              96,000 |     $2.20/M |      $8.90/M |
+| `glm-4.6v-flash`                | zai             |              200,000 |             128,000 |           — |            — |
+| `glm-4.6v-flashx`               | zai             |              200,000 |             128,000 |     $0.04/M |      $0.40/M |
+| `glm-4-32b-0414-128k`           | zai             |              128,000 |              16,000 |     $0.10/M |      $0.10/M |
+| `nemotron-3-super`              | nvidia_free     |                4,000 |               1,024 |     $0.10/M |      $0.10/M |
+| `qwen-3.6-plus`                 | qwen_free       |                8,000 |               8,192 |     $0.10/M |      $0.10/M |
+| `minimax-m2.5`                  | minimax_free    |                8,000 |               4,096 |     $0.10/M |      $0.10/M |
+| `llama-3.3-70b-versatile`       | groq            |              131,072 |               8,192 |     $0.59/M |      $0.79/M |
+| `mixtral-8x7b-32768`            | groq            |               32,768 |               8,192 |     $0.27/M |      $0.27/M |
+| `llama-3.1-405b-instruct`       | sambanova       |              128,000 |               4,096 |     $0.10/M |      $0.10/M |
+| `llama-3.3-70b`                 | cerebras        |                8,192 |               8,192 |     $0.10/M |      $0.10/M |
+| `gpt-4o`                        | github          |                8,000 |               4,096 |     $2.50/M |     $10.00/M |
+| `phi-3.5-mini-instruct`         | github          |              128,000 |               4,096 |     $0.10/M |      $0.10/M |
+| `qwen2.5-72b-turbo`             | together        |               32,768 |               4,096 |     $0.90/M |      $0.90/M |
+| `claude-opus-4-5`               | anthropic       |              200,000 |              64,000 |     $5.00/M |     $25.00/M |
+| `claude-opus-4-0`               | anthropic       |              200,000 |              32,000 |    $15.00/M |     $75.00/M |
+| `claude-sonnet-4-5`             | anthropic       |              200,000 |              64,000 |     $3.00/M |     $15.00/M |
+| `claude-sonnet-4-0`             | anthropic       |              200,000 |              64,000 |     $3.00/M |     $15.00/M |
+| `claude-haiku-4-5`              | anthropic       |              200,000 |              64,000 |     $1.00/M |      $5.00/M |
+| `claude-3-7-sonnet-20250219`    | anthropic       |              128,000 |               8,192 |     $3.00/M |     $15.00/M |
+| `claude-3-5-sonnet-20241022`    | anthropic       |              200,000 |              64,000 |     $3.00/M |     $15.00/M |
+| `claude-3-5-haiku-latest`       | anthropic       |              200,000 |               8,192 |     $0.25/M |      $1.25/M |
+| `mistral-large-latest`          | mistral         |              256,000 |             262,144 |     $4.00/M |     $12.00/M |
+| `mistral-small-latest`          | mistral         |              256,000 |             256,000 |     $0.20/M |      $0.60/M |
+| `mistral-medium-latest`         | mistral         |              256,000 |              16,384 |     $2.70/M |      $8.10/M |
+| `codestral-latest`              | mistral         |              128,000 |               4,096 |     $0.30/M |      $0.30/M |
+| `devstral-medium-latest`        | mistral         |              256,000 |             262,144 |     $0.20/M |      $0.60/M |
+| `magistral-medium-latest`       | mistral         |              128,000 |              16,384 |     $2.50/M |      $7.50/M |
+| `pixtral-large-latest`          | mistral         |              128,000 |             128,000 |     $0.20/M |      $0.60/M |
+| `grok-4`                        | xai             |              256,000 |              64,000 |     $5.00/M |     $15.00/M |
+| `grok-4-fast`                   | xai             |            2,000,000 |              32,000 |     $0.50/M |      $5.00/M |
+| `grok-3`                        | xai             |              131,072 |               8,192 |     $3.00/M |     $12.00/M |
+| `grok-3-fast`                   | xai             |              131,072 |               8,192 |     $0.50/M |      $5.00/M |
+| `grok-3-mini`                   | xai             |              131,072 |               8,192 |     $0.50/M |      $5.00/M |
+| `sonar-pro`                     | perplexity      |              200,000 |               8,192 |     $3.00/M |     $15.00/M |
+| `sonar-reasoning-pro`           | perplexity      |              128,000 |               4,096 |     $2.00/M |      $8.00/M |
+| `sonar-deep-research`           | perplexity      |              128,000 |              32,768 |     $2.00/M |      $8.00/M |
+| `sonar`                         | perplexity      |              128,000 |               4,096 |     $1.00/M |      $1.00/M |
+| `qwen3.5-plus`                  | zen             |              131,072 |               8,192 |           — |            — |
+| `minimax-m2.7`                  | zen             |              200,000 |               8,192 |           — |            — |
+| `minimax-m2.5-free`             | zen             |              200,000 |               8,192 |           — |            — |
+| `kimi-k2.6`                     | zen             |              262,144 |              65,536 |           — |            — |
+| `kimi-k2.5`                     | zen             |              131,072 |              32,768 |           — |            — |
+| `big-pickle`                    | zen             |              200,000 |               8,192 |           — |            — |
+| `ling-2.6-flash-free`           | zen             |              200,000 |               8,192 |           — |            — |
+| `hy3-preview-free`              | zen             |              131,072 |               8,192 |           — |            — |
+| `nemotron-3-super-free`         | zen             |                4,000 |               1,024 |           — |            — |
+| `gpt-5-nano`                    | zen             |              200,000 |               8,192 |           — |            — |
+| `claude-opus-4-1-20250805`      | anthropic       |              200,000 |              32,000 |    $15.00/M |     $75.00/M |
+| `gemini-3.5-flash`              | gemini          |            1,048,576 |              65,536 |    $0.075/M |      $0.30/M |
+| `gemini-2.5-pro`                | gemini          |            1,048,576 |              65,536 |     $1.25/M |     $10.00/M |
+| `gemini-3.1-pro-preview`        | gemini          |            1,048,576 |              65,536 |     $2.00/M |     $15.00/M |
+| `gpt-5.2`                       | openai          |              400,000 |             128,000 |           — |            — |
+| `gpt-5.3-codex`                 | openai          |              400,000 |             128,000 |           — |            — |
+| `gpt-5.3-codex-spark`           | openai          |              128,000 |             128,000 |           — |            — |
+| `gpt-5.4`                       | openai          |            1,050,000 |             128,000 |           — |            — |
+| `gpt-5.4-mini`                  | openai          |              400,000 |             128,000 |           — |            — |
+| `gpt-5.5`                       | openai          |              272,000 |             128,000 |           — |            — |
+| `codex-auto-review`             | openai          |              272,000 |             128,000 |           — |            — |
+| `kimi-k2-thinking`              | zen             |              131,072 |              32,768 |           — |            — |
+| `kimi-k2`                       | moonshot        |              131,072 |              32,768 |           — |            — |
+| `claude-opus-4-7`               | anthropic       |            1,000,000 |             128,000 |     $5.00/M |     $25.00/M |
+| `claude-opus-4-6`               | anthropic       |            1,000,000 |             128,000 |     $5.00/M |     $25.00/M |
+| `claude-sonnet-4-6`             | anthropic       |              200,000 |              64,000 |     $3.00/M |     $15.00/M |
 
 ## Model Discovery
 
@@ -902,13 +898,14 @@ Nenya dynamically fetches model catalogs from upstream providers at startup and 
 
 When resolving a model (for routing, `/v1/models` catalog, or `max_tokens` injection):
 
-| Priority | Source | Description |
-|----------|--------|-------------|
-| 1 | Config overrides | Agent model entries with explicit `provider`, `max_context`, `max_output`, or `format` fields |
-| 2 | Discovered models | Models fetched from provider `/v1/models` endpoints at startup/reload |
-| 3 | Static registry | Built-in ModelRegistry fallback for known models |
+| Priority | Source            | Description                                                                                   |
+| -------- | ----------------- | --------------------------------------------------------------------------------------------- |
+| 1        | Config overrides  | Agent model entries with explicit `provider`, `max_context`, `max_output`, or `format` fields |
+| 2        | Discovered models | Models fetched from provider `/v1/models` endpoints at startup/reload                         |
+| 3        | Static registry   | Built-in ModelRegistry fallback for known models                                              |
 
 This allows:
+
 - Custom local models (Ollama) to be discovered automatically
 - Provider-specific overrides without code changes
 - Graceful fallback when discovery fails (static registry still works)
@@ -929,6 +926,7 @@ The discovery package enforces strict security boundaries:
 ### Graceful Degradation
 
 If discovery fails for any provider:
+
 - The provider is skipped with a warning log
 - Static registry models for that provider still work
 - Other providers' discovered models are still used
@@ -948,6 +946,7 @@ When `server.log_level` is set to `"debug"`, the discovery process logs detailed
   - Pricing (`pricing=`): `input_per_1m/output_per_1m` if available, or `false`
 
 Example debug log output:
+
 ```
 DEBUG discovery catalog providers=[anthropic:3 gemini:5 openrouter:42] models=[
   anthropic/claude-opus-4-5 ctx=200000 out=64000 caps=vision,tools,reasoning pricing=15.00/75.00
@@ -986,13 +985,13 @@ The `/v1/models` catalog endpoint returns actual discovered models instead of wi
 
 Ollama session management for engine calls (bouncer, window). When configured, the gateway maintains LRU-managed model sessions to minimize load time for repeated engine invocations.
 
-| Field | Type | Default | Description |
-|-------|------|---------|-------------|
-| `base_url` | string | `"http://127.0.0.1:11434"` | Ollama API endpoint (base URL without `/v1/...` paths) |
-| `timeout_seconds` | int | `120` | Per-operation timeout in seconds for engine calls (load, generate) |
-| `max_sessions` | int | `3` | Maximum number of loaded models to cache simultaneously. LRU eviction unloads least-recently-used models when this limit is exceeded. Set to `0` for unlimited sessions (not recommended for memory-constrained systems). |
-| `auto_load` | bool | `false` | Automatically load models at startup. When `true`, models listed in `startup_models` are pre-loaded before serving requests. |
-| `startup_models` | []string | `[]` | List of models to load at startup when `auto_load` is `true`. Models are loaded in sequence; load failures are logged but do not prevent gateway startup. Example: `["qwen2.5-coder:7b", "deepseek-coder:6.7b"]`. |
+| Field             | Type     | Default                    | Description                                                                                                                                                                                                               |
+| ----------------- | -------- | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `base_url`        | string   | `"http://127.0.0.1:11434"` | Ollama API endpoint (base URL without `/v1/...` paths)                                                                                                                                                                    |
+| `timeout_seconds` | int      | `120`                      | Per-operation timeout in seconds for engine calls (load, generate)                                                                                                                                                        |
+| `max_sessions`    | int      | `3`                        | Maximum number of loaded models to cache simultaneously. LRU eviction unloads least-recently-used models when this limit is exceeded. Set to `0` for unlimited sessions (not recommended for memory-constrained systems). |
+| `auto_load`       | bool     | `false`                    | Automatically load models at startup. When `true`, models listed in `startup_models` are pre-loaded before serving requests.                                                                                              |
+| `startup_models`  | []string | `[]`                       | List of models to load at startup when `auto_load` is `true`. Models are loaded in sequence; load failures are logged but do not prevent gateway startup. Example: `["qwen2.5-coder:7b", "deepseek-coder:6.7b"]`.         |
 
 ### Session Management
 
@@ -1003,6 +1002,7 @@ When `local_engine` is configured, engine calls use the Ollama session API (`/ap
 - **Startup warm-up**: `auto_load` + `startup_models` pre-loads frequently-used models
 
 **Configuration Example**:
+
 ```json
 {
   "local_engine": {
@@ -1029,15 +1029,15 @@ When `discovery.auto_agents` is enabled, Nenya automatically generates agent def
 
 ### Categories
 
-| Agent | Filter | Strategy | Description |
-|-------|--------|----------|-------------|
-| `auto_fast` | ≤32k context, ≤4k output | round-robin | Low-latency models |
-| `auto_reasoning` | reasoning capability + ≥128k context | fallback | Chain-of-thought models |
-| `auto_vision` | vision capability | round-robin | Image analysis models |
-| `auto_tools` | tool_calls capability | round-robin | Function calling models |
-| `auto_large` | ≥200k context | fallback | Long context models |
-| `auto_balanced` | 32k–128k context | round-robin | General purpose models |
-| `auto_coding` | tool_calls + coding model prefix | fallback | Code-optimized models |
+| Agent            | Filter                               | Strategy    | Description             |
+| ---------------- | ------------------------------------ | ----------- | ----------------------- |
+| `auto_fast`      | ≤32k context, ≤4k output             | round-robin | Low-latency models      |
+| `auto_reasoning` | reasoning capability + ≥128k context | fallback    | Chain-of-thought models |
+| `auto_vision`    | vision capability                    | round-robin | Image analysis models   |
+| `auto_tools`     | tool_calls capability                | round-robin | Function calling models |
+| `auto_large`     | ≥200k context                        | fallback    | Long context models     |
+| `auto_balanced`  | 32k–128k context                     | round-robin | General purpose models  |
+| `auto_coding`    | tool_calls + coding model prefix     | fallback    | Code-optimized models   |
 
 ### Per-Category Configuration
 
@@ -1047,9 +1047,9 @@ When `discovery.auto_agents` is enabled, Nenya automatically generates agent def
     "enabled": true,
     "auto_agents": true,
     "auto_agents_config": {
-      "fast":      { "enabled": true },
+      "fast": { "enabled": true },
       "reasoning": { "enabled": true },
-      "coding":    { "enabled": true }
+      "coding": { "enabled": true }
     }
   }
 }
@@ -1118,27 +1118,27 @@ The model catalog endpoint includes capability and pricing metadata when availab
 
 ## Processing Pipeline Order
 
-| Step | Action | Condition |
-|------|--------|-----------|
-| 1 | **Response cache lookup** | if enabled (bypass entire pipeline on hit) |
-| 2 | **MCP auto-search** | if agent has `mcp.auto_search` |
-| 3 | **MCP tool injection** | if agent has MCP servers |
-| 4 | **Prefix cache optimizations** | pin system messages, sort tools |
-| 5 | **Agent system prompt injection** | if agent has prompt and no system message exists |
-| 6 | **Tier-0 regex redaction** | secret patterns via `bouncer` (interceptor priority 10) |
-| 6a | **Untrusted-content spotlighting** | if `governance.spotlight.enabled` (priority 12) |
-| 6b | **Prompt-injection detection** | if `governance.injection.enabled` (priority 15; sanitize or strict reject, optional tier-2 escalation) |
-| 6c | **Shannon entropy redaction** | if `bouncer.entropy_enabled` (priority 20) |
-| 7 | **Text compaction** | normalize, trim, collapse blanks |
-| 8 | **Stale tool call pruning** | if `prune_stale_tools` enabled |
-| 9 | **Thought pruning** | if `prune_thoughts` enabled |
-| 10 | **Window compaction** | if enabled and threshold exceeded |
-| 11 | **Engine interception** | 3-tier summarization: redact → entropy → TF-IDF relevance → engine summarization (with fallback chain); priority 50, governed by `bouncer.fail_open` |
-| 12 | **Token budget trimming** | if `hard_limit_tokens` exceeded (drop oldest messages, truncate next with middle-out) |
-| 13 | **Format-aware body conversion** | if model has `format: "anthropic"` |
-| 14 | **JSON minification** | final body compaction |
-| 15 | **Response cache store** | if enabled |
-| 16 | **MCP auto-save** | if agent has `mcp.auto_save` (async) |
+| Step | Action                             | Condition                                                                                                                                            |
+| ---- | ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1    | **Response cache lookup**          | if enabled (bypass entire pipeline on hit)                                                                                                           |
+| 2    | **MCP auto-search**                | if agent has `mcp.auto_search`                                                                                                                       |
+| 3    | **MCP tool injection**             | if agent has MCP servers                                                                                                                             |
+| 4    | **Prefix cache optimizations**     | pin system messages, sort tools                                                                                                                      |
+| 5    | **Agent system prompt injection**  | if agent has prompt and no system message exists                                                                                                     |
+| 6    | **Tier-0 regex redaction**         | secret patterns via `bouncer` (interceptor priority 10)                                                                                              |
+| 6a   | **Untrusted-content spotlighting** | if `governance.spotlight.enabled` (priority 12)                                                                                                      |
+| 6b   | **Prompt-injection detection**     | if `governance.injection.enabled` (priority 15; sanitize or strict reject, optional tier-2 escalation)                                               |
+| 6c   | **Shannon entropy redaction**      | if `bouncer.entropy_enabled` (priority 20)                                                                                                           |
+| 7    | **Text compaction**                | normalize, trim, collapse blanks                                                                                                                     |
+| 8    | **Stale tool call pruning**        | if `prune_stale_tools` enabled                                                                                                                       |
+| 9    | **Thought pruning**                | if `prune_thoughts` enabled                                                                                                                          |
+| 10   | **Window compaction**              | if enabled and threshold exceeded                                                                                                                    |
+| 11   | **Engine interception**            | 3-tier summarization: redact → entropy → TF-IDF relevance → engine summarization (with fallback chain); priority 50, governed by `bouncer.fail_open` |
+| 12   | **Token budget trimming**          | if `hard_limit_tokens` exceeded (drop oldest messages, truncate next with middle-out)                                                                |
+| 13   | **Format-aware body conversion**   | if model has `format: "anthropic"`                                                                                                                   |
+| 14   | **JSON minification**              | final body compaction                                                                                                                                |
+| 15   | **Response cache store**           | if enabled                                                                                                                                           |
+| 16   | **MCP auto-save**                  | if agent has `mcp.auto_save` (async)                                                                                                                 |
 
 ### Best-Effort Pipeline
 
@@ -1184,24 +1184,24 @@ MCP server connections for tool integration. Each key defines a named MCP server
 }
 ```
 
-| Field | Type | Default | Description |
-|-------|------|---------|-------------|
-| `url` | string | required | MCP server HTTP+SSE endpoint |
-| `timeout` | int | `30` | Request timeout in seconds |
-| `keep_alive_interval` | int | `30` | SSE keep-alive interval in seconds |
-| `allowed_hosts` | []string | `[]` | Tool-argument URL-policy exceptions for this server: exact hostnames or `"*.suffix"` wildcards. Needed when a trusted tool legitimately targets private infrastructure (e.g. an internal API at `10.x.x.x`). See [[Injection Defense]]. |
+| Field                 | Type     | Default  | Description                                                                                                                                                                                                                             |
+| --------------------- | -------- | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `url`                 | string   | required | MCP server HTTP+SSE endpoint                                                                                                                                                                                                            |
+| `timeout`             | int      | `30`     | Request timeout in seconds                                                                                                                                                                                                              |
+| `keep_alive_interval` | int      | `30`     | SSE keep-alive interval in seconds                                                                                                                                                                                                      |
+| `allowed_hosts`       | []string | `[]`     | Tool-argument URL-policy exceptions for this server: exact hostnames or `"*.suffix"` wildcards. Needed when a trusted tool legitimately targets private infrastructure (e.g. an internal API at `10.x.x.x`). See [[Injection Defense]]. |
 
 ## Migration Guide
 
 ### Migrating from `security_filter` (pre-v1.0)
 
-| Old Key | New Key |
-|---------|---------|
-| `security_filter` | `bouncer` |
-| `patterns` | `redact_patterns` |
-| `output_enabled` | `redact_output` |
-| `output_window_chars` | `redact_output_window` |
-| `skip_on_engine_failure` | `fail_open` |
+| Old Key                  | New Key                |
+| ------------------------ | ---------------------- |
+| `security_filter`        | `bouncer`              |
+| `patterns`               | `redact_patterns`      |
+| `output_enabled`         | `redact_output`        |
+| `output_window_chars`    | `redact_output_window` |
+| `skip_on_engine_failure` | `fail_open`            |
 
 The engine no longer defaults to `ollama`/`qwen2.5-coder`.
 
@@ -1212,6 +1212,7 @@ Validate your configuration without starting the gateway:
 ```
 
 This checks:
+
 1. Ollama engine health (if `bouncer` is enabled and engine is `ollama`)
 2. Provider API endpoint reachability
 3. API key validity
