@@ -6,6 +6,8 @@ A lightweight, zero-dependency AI API Gateway written in Go. Nenya sits between 
 
 ![go-version](https://img.shields.io/badge/Go-1.26-00ADD8?logo=golang&logoColor=white) ![License](https:[REDACTED]=apache&logoColor=white) ![zero-deps](https://img.shields.io/badge/Dependencies-0-2EA043?logo=golang&logoColor=white)
 
+**Current release: [v0.19.0](https://github.com/gumieri/nenya/releases/tag/v0.19.0)** (2026-10-27) — completes the Cross-Wave Audit Remediation: 85/85 audit findings fixed across 7 waves (72 commits since v0.18.0), covering streaming/egress correctness, credential and reload hardening, dead-code removal, and a documentation pass. Highlights: every config-file unknown field is now reported (with dotted paths), the per-TTL prompt-cache breakdown survives buffered conversions, secret `file:` references resolve symlinks safely, and `nenya describe` redacts userinfo on all first-party URLs.
+
 ## How Nenya handles the requests
 
 ```mermaid

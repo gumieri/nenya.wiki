@@ -345,7 +345,8 @@ spec:
 - Set `chmod 600` on secrets files
 - Use systemd credential mechanism for secure in-memory storage
 - Rotate tokens periodically
-- Path traversal (`..`) is rejected for all secret paths
+- Path traversal (`..`) is rejected for relative secret paths (directory mode)
+- Symlinks are resolved: a relative `file:` reference whose real path escapes the config root is rejected, even when the link itself lives inside it (NENYA-297; a config root behind a symlink still works)
 
 ### Secure Memory (mlock)
 

@@ -1187,7 +1187,7 @@ MCP server connections for tool integration. Each key defines a named MCP server
 
 | Field                 | Type     | Default  | Description                                                                                                                                                                                                                             |
 | --------------------- | -------- | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `url`                 | string   | required | MCP server HTTP+SSE endpoint                                                                                                                                                                                                            |
+| `url`                 | string   | required | MCP server HTTP+SSE endpoint. Validation refuses any URL userinfo outright; `nenya describe --json` additionally redacts userinfo it finds in a stale or invalid document. |
 | `timeout`             | int      | `30`     | Request timeout in seconds                                                                                                                                                                                                              |
 | `keep_alive_interval` | int      | `30`     | SSE keep-alive interval in seconds                                                                                                                                                                                                      |
 | `allowed_hosts`       | []string | `[]`     | Tool-argument URL-policy exceptions for this server: exact hostnames or `"*.suffix"` wildcards. Needed when a trusted tool legitimately targets private infrastructure (e.g. an internal API at `10.x.x.x`). See [[Injection Defense]]. |
@@ -1224,3 +1224,15 @@ This checks:
 ## Secrets
 
 API keys and client tokens are loaded from a JSON file via systemd credentials (`CREDENTIALS_DIRECTORY`). See [[Secrets]] for the full format.
+
+### Secret references (env:/file:)
+
+A `secrets.json` `provider_keys` value may be a live reference instead of a literal credential:
+
+```json
+{"provider_keys": {"openai": "env:OPENAI_API_KEY", "anthropic": "file:/run/secrets/anthropic.key"}}
+```
+
+References are resolved at boot and re-resolved on every SIGHUP reload, so rotating the underlying secret requires no restart. `env:NAME` reads the environment (missing/empty refuses); `file:PATH` reads a trimmed file (absolute, or relative under the config root in directory mode — a relative path escaping the root is rejected, and the check covers symlinks: a link inside the root pointing outside is rejected on the resolved real path, while a config root that is itself a symlink still works; an empty or unreadable file refuses). Every read is bounded by `governance.secret_resolution_timeout_seconds`; a hanging source is refused, never wedging boot, reload, or shutdown. A resolution failure fails the whole load (and thus the reload), and the resolved value gets the same strength validation as a literal.
+
+`nenya config set` notes when a write targets a provider credential leaf — `providers.<name>.api_key`: an `env:`/`file:` value prints a note that it is written verbatim (reference resolution runs only over secrets.json `provider_keys`, never the config file — a literal api_key here is a valid serving credential via the provider's default account); a JSON `null` prints a note that it removes this config-file credential (the `provider_keys` credential is unaffected, and if this leaf was the serving credential, serving falls back to it).
