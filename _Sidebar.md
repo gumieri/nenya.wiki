@@ -13,7 +13,8 @@
 - [[Injection Defense]] — Threat model, defense stack, rollout playbook
 
 **Reference**
-- [[Passthrough Proxy]] — Raw provider endpoint proxying- [[Secrets]] — Systemd credentials and container secrets
+- [[Passthrough Proxy]] — Raw provider endpoint proxying
+- [[Secrets]] — Systemd credentials and container secrets
 - [[Model Discovery]] — Dynamic model catalog fetching
 - [[API Endpoints]] — Endpoint reference
 - [[Adapters]] — Provider adapter system
