@@ -28,6 +28,7 @@
 - [[Troubleshooting]] — Common issues and solutions
 - [[FAQ]] — Frequently asked questions
 - [[Security]] — Security policy and vulnerability reporting
+- [[Verification]] — Verify release artifacts with cosign (Sigstore keyless)
 
 **Project**
 - [[Roadmap]] — Planned features

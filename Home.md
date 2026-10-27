@@ -2,7 +2,7 @@
 
 A lightweight, zero-dependency AI API Gateway written in Go. Nenya sits between your AI coding clients and upstream LLM providers, adding secret redaction, context management, agent routing, and MCP tool integration — all with transparent SSE streaming. Security-hardened: non-root execution, mlock for secrets, seccomp + no-new-privileges.
 
-**Compatible with any provider that implements the OpenAI or Anthropic Chat Completions API.** For 24 providers we ship built-in adapters with specialized handling.
+**Compatible with any provider that implements the OpenAI or Anthropic Chat Completions API.** For 23 providers we ship built-in adapters with specialized handling.
 
 ![go-version](https://img.shields.io/badge/Go-1.26-00ADD8?logo=golang&logoColor=white) ![License](https:[REDACTED]=apache&logoColor=white) ![zero-deps](https://img.shields.io/badge/Dependencies-0-2EA043?logo=golang&logoColor=white)
 
@@ -71,7 +71,7 @@ Flow notes:
 
 ### Routing & Agents
 - **Config-driven provider registry** — add providers via JSON, zero code changes
-- **24 built-in providers** with specialized adapters for wire format differences
+- **23 built-in providers** with specialized adapters for wire format differences
 - **Dynamic model discovery** — fetches live model catalogs from providers at startup and on reload
 - **Model registry** — reference models by string shorthand with automatic provider/context resolution
 - **Multi-provider model resolution** — when a model exists in multiple providers, all are added to the agent's fallback chain
@@ -79,6 +79,8 @@ Flow notes:
 - **Per-model wire format** — models from multi-format gateways (OpenCode Zen) auto-convert between OpenAI, Anthropic, and Gemini wire formats
 - **Agent fallback chains** — round-robin or sequential with circuit breaker and automatic failover
 - **Latency-aware routing** — auto-reorder targets by historical median response time with ±5% jitter to prevent thundering herd
+- **Cache-state-aware reorder tie-break** (NENYA-190) — latency near-ties prefer the target whose prompt cache is observed warm (`context.auto_reorder_prefer_warm_cache`), since a cold-cache switch re-ingests the whole prefix at first-turn rates
+- **Per-agent `cache_aware` dispatch** — skip history-wide rewrites on providers that cache prefixes automatically, and opt-in automatic Anthropic breakpoint anchoring (NENYA-185) for clients that send no marks
 - **Multi-account provider selection** — LRU-based account pool with per-account credential, error classification, and backoff
 - **Billing-aware routing** — per-account spend tracking, quota polling (API/headers), exhaustion filtering, free model scoring bonuses, and per-agent budget limits
 - **Per-agent system prompts** — inline or file-based
@@ -95,6 +97,7 @@ Flow notes:
 - **Input validation** — strict body limits, JSON sanitization, header filtering
 - **Graceful degradation** — with `bouncer.fail_open=true` (the default), engine and token-saving pipeline failures never block requests; security interceptors fail closed by design (503) so a broken defense cannot silently pass content
 - **Role-Based Access Control (RBAC)** — per-API key roles (admin, user, read-only) with agent and endpoint restrictions
+- **Bring-your-own-key** (opt-in, `governance.byok`, NENYA-195) — a permitted caller funds its own traffic via a credential header; fail-closed gates, never cached, writes no shared-account state
 - **Secure memory** — mlock-protected token storage, read-only sealing, core dump prevention
 
 ### Hardening (Deployment Security)
@@ -206,7 +209,7 @@ curl -H "Authorization: Bearer $(jq -r '.client_token' secrets/client.json)" \
 
 ### Core Concepts
 - [[Configuration]] — Full config reference with examples
-- [[Providers]] — All 24 providers, capabilities, and special behaviors
+- [[Providers]] — All 23 providers, capabilities, and special behaviors
 - [[Routing]] — Latency-aware routing and fallback chains
 - [[Architecture]] — Package overview, request lifecycle, circuit breaker
 - [[MCP Integration]] — Model Context Protocol server integration

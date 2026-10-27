@@ -101,7 +101,7 @@ For **multi-server agents**:
 
 1. Nenya checks if the resolved agent has an `mcp` configuration
 2. For each referenced server, transforms MCP tools into OpenAI function tool format
-3. Tools are namespaced as `server__tool_name` (e.g., `mempalace__mempalace_search`)
+3. Tools are namespaced as `server__tool_name` (e.g., `memory__memory_search`)
 4. Tools are appended to the request's existing `tools[]` array
 5. A system prompt is injected instructing the LLM to use the MCP tools for memory/knowledge retrieval
 6. The `prefix_cache.stable_tools` optimization sorts all tools (including MCP) for deterministic ordering
@@ -116,8 +116,9 @@ For **multi-server agents**:
    - **Client tools**: Passed through to the client unmodified
 5. The reconstructed assistant message is appended to the messages array
 6. MCP tool results are appended as `tool` role messages after the assistant message
-7. The request is re-sent to the upstream
-8. This loops until: content response, client-only tools, or max iterations reached
+7. Appended tool results are re-scanned through the deterministic security interceptors before each re-dispatch (redact / entropy / tier-1 injection — NENYA-136; the token-economy stages and the tier-2 escalator do not re-run mid-conversation)
+8. The request is re-sent to the upstream
+9. This loops until: content response, client-only tools, or max iterations reached
 
 ## Streaming Argument Accumulation
 
@@ -152,36 +153,40 @@ MCP tools are injected with pattern `server__tool_name` to avoid collisions:
 
 | MCP Server | MCP Tool | Injected Name |
 |-------------|----------|--------------|
-| `mempalace` | `mempalace_search` | `mempalace__mempalace_search` |
-| `mempalace` | `add_drawer` | `mempalace__add_drawer` |
+| `memory` | `memory_search` | `memory__memory_search` |
+| `memory` | `add_entry` | `memory__add_entry` |
 | `github` | `create_issue` | `github__create_issue` |
 
 Non-MCP tool calls pass through unmodified.
 
+Names are hygienic (NENYA-172): the `server__tool` name is charset-sanitized to the provider function-name set, capped at the strictest provider limit (64 characters) with a deterministic digest suffix so two long names cannot collide after truncation, and a name already claimed by a different server/tool pair gets a deterministic disambiguating suffix. A reload of the same server keeps its names, so the request prefix does not churn.
+
+Discovered tool schemas are sanitized for cross-provider transport (NENYA-172): the `inputSchema` is decoded without loss and normalized before injection — dialect/meta keywords (`$schema`, `$id`, `$comment`, …) and the `$defs` table are dropped, local `$ref` pointers are inlined (cycle-capped; unresolvable → empty schema), bare boolean subschemas widened (a `false` `additionalProperties` preserved), the declared `type` lowercased and inferred from `properties`/`items` when absent, non-compiling or Unicode-property regexes dropped, NUL/C0 controls stripped. A parameterless tool gets `{"type":"object","properties":{}}`; the root is always an object (tool arguments are JSON objects and providers require it). The walker visits every subschema position with depth/node/property caps, so a hostile schema cannot become a sanitizer-caused 400, an unbounded body, or a CPU blowup. The argument guard (below) still enforces only its documented subset and fails closed when a declaration nests deeper than its own cap.
+
 ## MCP Server Examples
 
-### MemPalace
+### Memory Server (example)
 
-[MemPalace](https://github.com/nenya/mempalace) provides semantic memory via drawers and wings:
+Any MCP server exposing a search/save tool pair works. Example with a generic memory server proxied over HTTP:
 
 ```bash
-cd /path/to/mempalace
-pip install -e .
-mcp proxy --port 6060
+mcp-proxy --port 6060 -- memory-server
 ```
 
 ```json
 {
-  "mcp_servers": { "mempalace": { "url": "http://localhost:6060" } },
+  "mcp_servers": {
+    "memory": { "url": "http://localhost:6060" }
+  },
   "agents": {
     "build": {
-      "mcp": { "servers": ["mempalace"], "auto_search": true, "auto_save": true }
+      "mcp": { "servers": ["memory"], "auto_search": true, "auto_save": true }
     }
   }
 }
 ```
 
-MemPalace exposes tools like `mempalace_search` and `add_drawer`. Nenya auto-discovers them by scanning tool names for `search` and `add`/`save` substrings.
+The example server exposes tools like `memory_search` and `add_entry`. Nenya auto-discovers them by scanning tool names for `search` and `add`/`save` substrings.
 
 ### mem0
 
@@ -272,7 +277,7 @@ egress controls, canary tripwires) is documented in [[Injection Defense]].
 
 - MCP servers run on the local network. Ensure they are trusted before connecting.
 - The `headers` field allows passing authentication to MCP proxies that require it.
-- Tool call arguments are guarded before dispatch (`governance.mcp_guard`, default enabled): validated against the tool's declared `inputSchema` (minimal validator: `type`, `enum`, `required`, `properties`, `items`; unknown keywords ignored), size-capped (`max_arg_bytes`, default 1 MiB), and URL-checked (`url_policy: deny_private` rejects private/loopback/link-local/.internal/.local hosts; per-server `allowed_hosts` grants exceptions). Rejections return a structured error result to the model (the loop can correct and retry) — the client response is unaffected. This applies to Nenya-managed MCP servers only; client-side MCP setups (opencode/crush) talk to their servers directly, and their tool results transit Nenya as message history covered by spotlighting and injection detection.
+- Tool call arguments are guarded before dispatch (`governance.mcp_guard`, default enabled): validated against the tool's declared `inputSchema` (minimal validator: `type`, `enum`, `required`, `properties`, `items`; unknown keywords ignored), size-capped (`max_arg_bytes`, default 1 MiB), and URL-checked (NENYA-147: every whitespace-separated token is a candidate — a URL embedded in a command line or flag assignment is seen; any `scheme://` and the scheme-relative `//host` form are accepted; `deny_private` rejects private/loopback/link-local/CGNAT/NAT64 hosts in every spelling including the legacy integer IPv4 forms and IPv6 zone identifiers, plus localhost variants and `.internal`/`.local` suffixes; a scheme-less token is judged when destination-shaped — an IP literal anywhere, or a special-use name with an explicit port/path — so prose mentioning `printer.local` is not rejected; per-server `allowed_hosts` grants exceptions). Rejections return a structured error result to the model (the loop can correct and retry) — the client response is unaffected. This applies to Nenya-managed MCP servers only; client-side MCP setups (opencode/crush) talk to their servers directly, and their tool results transit Nenya as message history covered by spotlighting and injection detection. Limitations: the check is string-only — DNS names that resolve to private addresses, and DNS rebinding between check and fetch, are not detected.
 - MCP server responses (tool results) are injected into the LLM conversation as tool messages. When `governance.spotlight.enabled` is set, results are enveloped in `<untrusted-content>` provenance tags and size-capped (`max_tool_result_bytes`, default 512 KiB), and tool descriptions are marked untrusted. Without spotlighting, results are injected unmodified.
 - Timeout values prevent hanging connections to slow MCP servers.
 

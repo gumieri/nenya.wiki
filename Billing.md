@@ -238,6 +238,8 @@ gw.BillingTracker.RecordSpend(ctx, billing.SpendEntry{
 })
 ```
 
+**Single-claim semantics (NENYA-193).** A **dispatch** is one upstream call that reached a provider: the initial attempt, a failover, a same-target retry, a context-limit or parameter-reject retry, and a stream continuation are each their own dispatch and each bills its own spend. Within one dispatch the request is claimed **exactly once**: buffered responses record once at the first extraction point (before format conversion and egress policies); streaming responses price per-chunk cost deltas but claim the billing request on the first usage chunk (later usage chunks add spend, not requests — a provider reporting usage in several chunks counts one request); the MCP buffered loop claims one record per iteration, and an already-claimed buffer is never re-recorded by the terminal paths. A dispatch is claimed whenever it reported usage, even for an unpriced model (cost 0). `total_requests` therefore counts dispatches, not client requests. `nenya_billing_spend_cents_total` is a cumulative cents counter — `ResetSpend` does not rewind it.
+
 ### Marking Exhausted
 
 Exhaustion is marked by:

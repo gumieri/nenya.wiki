@@ -339,15 +339,24 @@ services:
 
 ### Image Verification
 
-Verify the signed image with cosign:
+Verify the signed image with cosign, pinning the signer identity to this repository's release workflow (keyless Sigstore):
 
 ```bash
-# Verify image signature
-cosign verify ghcr.io/gumieri/nenya:latest
+# Verify image signature (identity-pinned)
+cosign verify \
+  --certificate-identity-regexp '^https://github.com/gumieri/nenya/\.github/workflows/release\.yml@' \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  ghcr.io/gumieri/nenya:latest
 
-# Verify SBOM attestation
-cosign verify-attestation --type spdx ghcr.io/gumieri/nenya:latest
+# Verify the SPDX SBOM attestation
+cosign verify-attestation \
+  --type spdxjson \
+  --certificate-identity-regexp '^https://github.com/gumieri/nenya/\.github/workflows/release\.yml@' \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  ghcr.io/gumieri/nenya:latest
 ```
+
+See [[Verification]] for digest-pinned verification, release-archive checksums, and what the signature does and does not prove.
 
 ### Image Updates
 
@@ -466,6 +475,8 @@ topologySpreadConstraints:
       matchLabels:
         app.kubernetes.io/name: nenya
 ```
+
+> **Per-replica state caveat:** Nenya coordinates provider rate limits, per-key budgets, billing exhaustion, circuit breakers, cooldowns, response caching, and session affinity **in process memory**. Scaling to `replicaCount > 1` does not share this state: provider-side limits multiply across replicas (the upstream enforces the real limit), exhausted accounts keep receiving traffic from other replicas, and breakers/cooldowns trip per-replica. **Single-replica is the supported topology for coordinated enforcement**; multi-replica is supported for horizontal throughput, but review these trade-offs (and pin any `local_engine` to a single replica).
 
 **With ingress:**
 ```yaml

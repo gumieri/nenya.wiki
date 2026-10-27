@@ -101,6 +101,23 @@ Nenya detects OpenCode via any of these headers containing "opencode". When dete
 
 **Note**: When OpenCode uses the standard OpenAI SDK (non-Copilot mode), the `User-Agent` is set by the SDK and does not contain "opencode". In this case, Nenya treats it as a standard client with full pipeline processing. To force IDE detection, set `Editor-Version: OpenCode/1.0` in your provider config or middleware.
 
+### Session Headers (namespaced + legacy set)
+
+OpenCode Zen/Go requires a stable per-conversation session ID on chat requests for routing and prompt caching. Nenya treats the whole session-header set as ONE logical identity (NENYA-143). Namespaced headers (OpenCode v1.18.34+) take precedence over legacy names, and the identity is emitted on every current name so provider-side affinity cannot see two identities for one conversation:
+
+| Header | Role | Precedence |
+|--------|------|------------|
+| `x-opencode-session-id` | Namespaced session identity | 1 (wins) |
+| `x-opencode-session` | Provider-scoped canonical identity (Zen/Go branch) | 2 |
+| `X-Session-Id` | Identity name on the non-Zen branch | 3 |
+| `X-Session-Affinity` | Identity name on the non-Zen branch | 4 |
+| `x-opencode-parent-session-id` | Namespaced parent conversation (sub-agent sessions) | relationship, never synthesized |
+| `X-Parent-Session-Id` | Legacy parent conversation | relationship, never synthesized |
+
+A given client sends one branch, not all six. `X-Session-Id`/`X-Session-Affinity` are generic names — a client setting them for an unrelated purpose will have that value treated as the conversation identity; the opencode-specific names are the safe ones.
+
+Nenya guarantees the identity on every chat dispatch (both chat routes) when a session key is derivable: with a usable identity header, the chosen value (first usable in precedence order) is mirrored onto both `x-opencode-session` and `x-opencode-session-id` and forwarded there (aliases not forwarded); with none, Nenya synthesizes `nenya-<hash16>` on both names from the authenticated key + agent + system prompt + first user message (the sticky-routing identity; two keys derive different ids for the same conversation) — stable across turns, distinct between conversations and per key, preserving provider-side prefix-cache affinity for session-unaware clients. Parent headers are adopted (`x-opencode-parent-session-id`) when usable and dropped (never synthesized) when unusable. Synthesis runs on the two chat routes only.
+
 ### Pipeline Behavior
 
 When OpenCode is detected as an IDE client:

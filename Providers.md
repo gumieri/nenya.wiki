@@ -90,9 +90,11 @@ Providers can declare multiple format endpoints via `FormatURLs` in their regist
 
 ## Special Behaviors
 
-### DeepSeek v4 (deepseek-v4-flash, deepseek-v4-pro)
+### DeepSeek v4 (`deepseek-flash`, `deepseek-v4-pro`)
 
 DeepSeek v4 models support a **thinking mode** controlled by the `thinking` parameter and return structured `reasoning_content` in assistant messages.
+
+**Model IDs.** `deepseek-flash` is the canonical API ID for DeepSeek-V4.1-Flash; prefer it in new configs. For compatibility the legacy `deepseek-v4-flash` and `deepseek-v4.1-flash` IDs (same rate card) still resolve as V4.1-Flash, and `deepseek-v4-flash-vision-exp` is retired upstream. `deepseek-chat` and `deepseek-reasoner` are DeepSeek's generic API aliases — not in the static registry, so reference them with the object form (`{"provider": "deepseek", "model": "deepseek-reasoner"}`) rather than the string shorthand. `deepseek-v4-pro` remains a valid ID.
 
 - **`deepseek-v4-pro`**: Thinking mode is **on by default**.
 - **`deepseek-v4-flash`**: Thinking mode is **on by default**. To disable, send `thinking: {"type": "disabled"}`.

@@ -1,6 +1,6 @@
 # Provider Adapter System
 
-The `internal/adapter` package manages provider-specific differences in wire format, authentication, response transformation, and error classification through a clean Go interface. Nenya includes adapters for 24 built-in providers (OpenAI, Anthropic, Gemini, DeepSeek, Ollama, Groq, Together, SambaNova, Cerebras, NVIDIA, GitHub, Qwen, MiniMax, Moonshot, Mistral, xAI, OpenRouter, Azure, Perplexity, Cohere, DeepInfra, z.ai, and OpenCode Zen). For a user-facing provider guide with capabilities and special behaviors, see [[Providers]].
+The `internal/adapter` package manages provider-specific differences in wire format, authentication, response transformation, and error classification through a clean Go interface. Nenya includes adapters for 23 built-in providers (OpenAI, Anthropic, Gemini, DeepSeek, Ollama, Groq, Together, SambaNova, Cerebras, NVIDIA, GitHub, Qwen, MiniMax, Moonshot, Mistral, xAI, OpenRouter, Azure, Perplexity, Cohere, DeepInfra, z.ai, and OpenCode Zen). For a user-facing provider guide with capabilities and special behaviors, see [[Providers]].
 
 ## The Interface
 
@@ -239,3 +239,18 @@ a := adapter.ForProvider("my-provider")
 ```
 
 Unknown providers get the default `OpenAIAdapter`. Providers defined in JSON config (but not registered) get their adapter resolved by `AuthStyle` via `AdapterForAuthStyle()`.
+## Field-Preservation Invariant (NENYA-151)
+
+Every request-mutating stage may only ADD defaults for absent fields, MAP a field to its documented target-equivalent, or STRIP exactly what its contract names. An explicit client value is never silently rewritten by a DEFAULT — the one exception is operator policy (zai `thinking` force-enabled), which overrides the mode by design. Highlights from the stage contract table (see [ADAPTERS.md](https://github.com/gumieri/nenya/blob/main/docs/ADAPTERS.md) for the full table):
+
+| Stage | May add (only when absent) | May map | May strip (contract) |
+|-------|----------------------------|---------|----------------------|
+| OpenAI→Anthropic conversion | — | `stop`→`stop_sequences`, `user`→`metadata.user_id` | fields with no Anthropic equivalent |
+| `injectReasoningEffort` (Anthropic) | `thinking` budget from `reasoning_effort` (registered models only) | — | — (skipped when the client set `thinking`) |
+| DeepSeek sanitize | `reasoning_content: ""` on assistant history | — | sampling params ONLY while `thinking.type == "enabled"` |
+| Gemini sanitize | temperature 1.0 for Gemini 3+ | `reasoning_effort`→`extra_body.google.thinking_config` | `reasoning_effort` after the mapping |
+| Thought prune | — | — | `<think>...</think>` blocks WHOLE only (an unterminated block is left intact — leak-not-loss, never loss) |
+| OpenAI→Anthropic `thinking` carry | — | — | non-Anthropic-shaped maps are dropped rather than carried into a guaranteed-400 body |
+| param_compat strips | — | — | the named parameters only |
+
+Pin tests: `internal/providers/field_preservation_test.go`, `internal/routing/field_preservation_test.go`, `internal/adapter/field_preservation_test.go`. When adding a stage, extend the table and the tests: a default must never overwrite, and a strip must never exceed its contract.

@@ -112,6 +112,14 @@ The gateway exposes Prometheus counters for authentication events:
 | `nenya_auth_failure_total` | `type` (missing_header, client_token_mismatch, api_key_mismatch)              | Failed authentication attempts |
 | `nenya_auth_denials_total` | `reason` (agent_not_allowed, endpoint_not_allowed, key_disabled, key_expired) | RBAC authorization denials     |
 
+## Telemetry Endpoints
+
+`/statsz` and `/metrics` require authentication (any role — `read-only` suffices for monitoring scrapers) and `/statsz` reports per-key usage keyed by key name, so they must not be exposed unauthenticated (NENYA-131). The default listen address is loopback (`127.0.0.1:8080`) for the same reason. Operators who need the legacy behavior (e.g. a scraping daemon on a loopback-only listener) can set `server.telemetry_unauthenticated: true` — in that mode `/statsz` omits the per-key section entirely and auth metrics replace `key_name` label values with `redacted`, so key names never leave the process (a startup warning fires if the flag is combined with a non-loopback listener). `/healthz` is always unauthenticated by design.
+
+## Outbound Transport Policy (NENYA-137)
+
+Every outbound HTTP transport (provider dispatches, model discovery, billing quota fetches, MCP connections, local Ollama) carries an explicit TLS 1.2 floor. `providers.<name>.ca_bundle` / `network.ca_bundle` append a private CA to the system roots — private CAs grant trust without disabling system trust. `providers.<name>.proxy_url` / `network.proxy_url` route dispatches through an http/https/socks5/socks5h egress proxy; when unset, the standard `HTTPS_PROXY`/`NO_PROXY` environment variables apply. CA paths and proxy schemes are validated at startup and the startup gate fails on an invalid policy.
+
 ## Rate Limiting
 
 Authentication attempts are rate-limited per client IP to prevent brute-force attacks. The rate limiter is shared with the token-per-minute governor in `governance.ratelimit_max_rpm`.
@@ -176,6 +184,17 @@ Nenya enforces per-API key access controls via RBAC. API keys defined in `secret
 **Metrics:** `nenya_auth_denials_total` with reason label.
 
 See [[Secrets]] for configuration examples.
+
+### Bring-Your-Own-Key (BYOK, NENYA-195)
+
+Nenya can serve a request with the **caller's own upstream credential** instead of a shared provider key. Off by default, gated at four independent fail-closed points — any failure is closed, never a silent fallback to the shared key:
+
+1. **Global switch** — `governance.byok.enabled` (default `false`).
+2. **Key permission** — the presented API key must hold the `byok` permission: admin implicitly; `user`/`read-only` via `permissions.byok: true`. Without it: `403`, not dispatched.
+3. **Provider opt-in** — only providers declaring `providers.<name>.allow_byok: true` accept a caller credential; the target list narrows to them, and none left is `422 unsupported_combination`.
+4. **Header-only delivery** — the credential rides `governance.byok.header` (default `X-Nenya-Upstream-Key`, validated canonical, `Authorization` rejected). Query parameters are never read; a malformed value is `400` — never replaced by the shared key.
+
+**Isolation guarantees** — a BYOK request is treated as not having used a shared account at all: **never cached** (no lookup, no store — a caller-funded response must not be replayed to another caller); **never charged to shared state** (the shared account's breaker/cooldown writes, success records, session pin, billing/spend, quota marks, provider daily budget, and the breaker gate all stand down — a caller's failures cannot cool a shared account, its spend cannot exhaust its budget); **no part in session affinity** (the pin is neither read nor written). Documented exceptions: the shared account selector still runs for routing order (nothing charged), and the session-identity affinity store updates as for any request. **Never logged by value** — the credential appears in no log line or metric label; the audit surface is `nenya_byok_requests_total{provider}` plus one Info line naming the provider and key name only.
 
 ## Advisory Judgment Layer and Egress Screen
 

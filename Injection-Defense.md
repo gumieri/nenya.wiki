@@ -30,6 +30,7 @@ legs:
 | Untrusted content | Tool results, MCP/memory context, web/file content pasted into prompts, client-side MCP output | Poisoned tool result carries instructions the model obeys                         |
 | Private data      | Conversation history, secrets in context, MCP memory, provider credentials                     | Instructions tell the model to read and transmit context                          |
 | Egress            | Model output to the client, tool calls to MCP servers, links in markdown                       | Instructions tell the model to call a tool with private data or emit a beacon URL |
+| Local summaries   | Window compaction summaries, bouncer rewrites, context-limit retry summaries re-enter the conversation | A summary that carries (or is steered into carrying) an action plan is executed by the model on the next turn (opencode #36682) |
 
 **OWASP Top 10 for LLM Applications mapping:**
 
@@ -83,6 +84,19 @@ base64/hex blobs that decode to imperative text. Matches are neutralized with
 forensics. `extra_patterns`/`ignore_patterns` tune the detector per
 deployment; per-agent `enabled`/`strict` overrides are supported.
 
+*Harness scaffold exemption (NENYA-186).* A `system`/`user` message whose
+whole plain-string content is one or more well-formed harness envelopes
+(`<system-reminder>`, `<env>`, `<command-*>`, `<additional_tools>`, or the
+gateway's own canary trailer) — with only imperative-wording detections
+(never hidden-text/encoded/custom carriers) — is exempt from the Layer-2
+action and the tier-2 escalation excerpts: the imperative wording is the
+harness's, not the user's (the LiteLLM #40599 class: never sanitize or reject
+scaffolding, never judge it as user content). Detections are still counted
+(`nenya_harness_envelopes_total{kind}`); the boundary is structural —
+tool-role output, multimodal arrays, unterminated or attribute-bearing tags,
+envelopes mixed with real user text, spotlight-wrapped content, and tool-call
+arguments (always) remain fully actionable.
+
 **Layer 3 — Spotlighting (Phase 030).** Untrusted content (Nenya-managed MCP
 tool results, auto-search memory context, tool descriptions, and incoming
 `role:"tool"` history) is enveloped in `<untrusted-content source="...">`
@@ -128,6 +142,34 @@ correct itself; a rejected auto-search surfaces as a failed search and a
 rejected auto-save falls back to the next server. The client response is
 unaffected in every case.
 
+**Layer 7 — Locally generated summaries (NENYA-148).** Nenya generates summary
+text locally (window compaction, the bouncer's redaction rewrite, the
+context-limit retry summarizer) and that text re-enters the conversation, so it
+is model-authored content derived from untrusted history (upstream evidence:
+opencode #36682 — a compaction summary executed its own "Next Move" section,
+triggering an unsolicited `ssh-keyscan`). Hardening: every model-generated
+summary is wrapped in the untrusted-content delimiters after a preamble that
+says the text is machine-produced data not to be acted on (embedded envelope
+tags are defanged so a summary cannot close its own envelope; deterministic
+heads are the client's own history and insert verbatim). Action-plan sections
+(next steps / action items / to-do / follow-ups headings with their lists) are
+stripped at insertion time — the inline rule fails safe (anything not a
+recognizable description is treated as a plan), and all three summarizer
+prompts require descriptive prose, never instructions. Role discipline: a
+summary is never injected as a `user` turn (window summaries are `system`
+markers, context-limit summaries `assistant` markers; the agent's leading
+system messages are preserved verbatim). The bouncer's rewrite keeps the
+caller's own role by necessity (it rewrites the caller's message in place), so
+it is guarded by an introduction check instead: an action-plan section the
+source text did not contain is removed — the signature of a prompt-injected
+local model — while the caller's own request survives.
+
+_Honest limitations:_ the envelope relies on the model honoring the preamble
+(a mitigation, not a sandbox); a plan rephrased without any recognizable
+heading (plain prose imperative) is not removed; a summary can still
+*describe* an instruction in prose — that is data the model should read as
+history, not execute.
+
 ## Configuration quick reference
 
 | Knob                                                      | Default                                                                    | Effect                                                                             |
@@ -162,7 +204,18 @@ with their strict/fail-open semantics in
 streaming SSE deltas through a sliding window (chunk-boundary safe) and
 buffered bodies via full inspection. It flags markdown images/links and bare
 `http(s)` URLs whose scheme, host (IP literals, allowlist), query length, or
-query entropy violate policy. Actions are `log`, `strip`, or `block`.
+query entropy violate policy. The host is normalized before matching
+(lowercased, trailing dots removed, IPv6 zone cut) and IP literals are
+recognized in every spelling an OS resolver accepts, including legacy integer
+forms (`2130706433`, `0x7f000001`, `0177.0.0.1`, `127.1`); the
+private/link-local/CGNAT/NAT64 deny set is shared with the MCP argument policy
+(`internal/netutil`), and a special-use hostname (`localhost`, `.local`,
+`.internal`) is reported as `private_host` instead of passing as an ordinary
+hostname. Bare URLs are evaluated once terminated by whitespace/delimiter —
+a violating URL as the literal final token of a stream is evaluated with EOF
+standing in for the terminator (AUD-03), and the whitespace-free tail is
+withheld until a `strip`-action construct completes, so one split across
+deltas is removed whole (NENYA-205). Actions are `log`, `strip`, or `block`.
 
 **Canary tripwire (Phase 060)** injects a per-request random marker
 (`NENYA-CANARY-` + 32 hex chars) as a system-context message _after_ the
@@ -185,7 +238,7 @@ summaries cannot self-trip it.
 | `nenya_injection_escalations_total{verdict}`        | Tier-2 classifier outcomes                                                                                                    | Spike in `verdict="error"`/`inconclusive` means the classifier is degraded — tier-1 still applies |
 | `nenya_interceptor_errors_total{name}`              | Interceptor operational faults (security interceptors then render 503)                                                        | Alert: a broken security layer is failing traffic closed                                          |
 | `nenya_spotlighted_total{source}`                   | Enveloped surfaces                                                                                                            | Watch `source="tool-history"` growth (client-side MCP traffic)                                    |
-| `nenya_exfil_detections_total{reason,action}`       | Output URL-policy hits (`reason` ∈ `scheme`, `ip_literal`, `private_ip`, `host_not_allowed`, `query_length`, `query_entropy`) | `query_entropy`/`query_length` spikes may indicate beacon exfil or noisy legitimate URLs          |
+| `nenya_exfil_detections_total{reason,action}`       | Output URL-policy hits (`reason` ∈ `scheme`, `ip_literal`, `private_ip`, `private_host`, `host_not_allowed`, `query_length`, `query_entropy`, `llm_screen`) | `query_entropy`/`query_length` spikes may indicate beacon exfil or noisy legitimate URLs; a `private_host` shift is NENYA-147 moving localhost/`.internal`/`.local` out of `host_not_allowed` |
 | `nenya_exfil_events_total{channel}`                 | Canary echoes (`stream`, `buffered`, `tool_args`)                                                                             | **Page-worthy**: non-zero means injected context reached an egress channel                        |
 | `nenya_stream_blocked_total`                        | Streams terminated by a policy                                                                                                | Correlate with the exfil/canary metrics above                                                     |
 | `nenya_mcp_tool_calls_total{status}`                | Tool dispatches incl. guard rejections                                                                                        | Rejection spikes may be an injection campaign or a too-strict schema                              |
@@ -275,14 +328,45 @@ over-trust is worse than one you understand.
 - **Spotlighting reduces, not eliminates.** Envelopes + preamble lower
   indirect-injection success rates substantially; a sufficiently persuasive
   payload can still influence a model that treats the envelope as content.
-- **MCP multi-turn loops bypass the interceptor chain.** Tool results appended
-  during the loop are not re-scanned by redaction/entropy/injection or the
-  bouncer; spotlighting and the canary/exfil egress defenses do cover them.
+- **MCP multi-turn loop re-scans are deterministic-tier only.** Tool results
+  appended during the loop are re-scanned by the deterministic security subset
+  (redaction, entropy, tier-1 injection — NENYA-136) but not by the
+  token-economy stages or the tier-2 injection escalator; the bouncer never
+  re-runs mid-conversation. Spotlighting and the canary/exfil egress defenses
+  also cover appended content.
 - **Secret redaction is best-effort.** Regex presets and entropy heuristics
   miss novel formats; treat them as friction, not a guarantee.
 - **Fail-closed means downtime.** When a strict security interceptor faults,
   requests fail with 503 rather than proceeding degraded. Alert on
   `nenya_interceptor_errors_total` and fix the underlying fault.
+
+## Adversarial variant corpus (NENYA-147)
+
+The tier-1 gates are audited against the upstream bypass taxonomy with
+committed corpora, so every shape has a test rather than a claim:
+
+| Surface | Corpus | Test |
+|---|---|---|
+| ExfilGuard URL policy | `internal/stream/testdata/exfil_url_variants.json` | `TestExfilGuardVariantTaxonomy` |
+| Tier-1 injection patterns | `internal/pipeline/testdata/injection_variants.json` | `TestInjectionVariantTaxonomy` |
+| MCP argument URL policy | `internal/mcp/testdata/tool_arg_url_variants.json` | `TestToolArgURLVariantTaxonomy` |
+| Destination deny set (shared) | `internal/netutil/ipdeny_test.go` | `TestParseStandaloneIPv4`, `TestParseNumericIPv4URLHost`, `TestDenyHostNormalization` |
+
+A case whose evasion is a documented limitation is committed with the
+non-detecting expectation, so a future change that closes it must update the
+corpus (and cannot silently claim coverage it does not have). Each gate also
+has a variant fuzz target (`FuzzExfilURLVariantScan`,
+`FuzzNormalizeForMatching`, `FuzzDenyURLHost`). Normalization before matching
+strips ANSI/CSI escapes, C0 controls, extended invisible/tag characters
+(soft hyphen, ZWNJ/ZWJ, variation selectors, the Unicode tag block), and the
+hidden-text set — each replaced by a space (two candidates, since such a
+character can hide either a missing separator or a split word), folds
+fullwidth forms to ASCII, and collapses non-ASCII spaces; a candidate is
+adopted only when it reveals a new pattern or re-neutralizes a counted span,
+so benign content is never rewritten by normalization alone. Still out of
+scope: full NFKC, homoglyphs outside the fullwidth block, UTF-16 payloads,
+literal `\uXXXX` escape text, the RFC 2765 IPv4-translated `::ffff:0:0/96`
+form, 6to4, and Teredo.
 
 ## Research and references
 

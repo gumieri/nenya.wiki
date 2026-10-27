@@ -198,6 +198,8 @@ Responses API passthrough endpoint. Proxied to the upstream provider's `/v1/resp
 
 **Default provider:** `openai` (falls back to any available provider)
 
+Request paths are canonicalized (percent-decoding to a fixed point, then cleaning; trailing slashes on sub-paths normalized) before both the safety check and the upstream URL. When the model is absent or does not resolve to a configured provider, the request falls back to a deterministic default provider (the first of `deepseek`, `openai`, `anthropic`, `openrouter` with a key, else the alphabetically first keyed provider) — there is no rotation on that fallback path.
+
 **Example:**
 ```bash
 curl -X POST -H "Authorization: Bearer $TOKEN" \

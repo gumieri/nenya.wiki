@@ -2,8 +2,8 @@
 
 Nenya provides two levels of caching for `/v1/chat/completions` responses:
 
-1. **Exact-match caching** - fast lookup by SHA-256 fingerprint of request payload
-2. **Semantic caching** (opt-in) - embedding-based similarity search for near-duplicate prompts
+1. **Exact-match caching** - fast lookup by fingerprint of the request payload (auth token + effective content-policy scope + canonical fields)
+2. **Semantic caching** (opt-in) - embedding-based similarity search for near-duplicate prompts, partitioned per API key, per model, and per policy scope
 
 Both cache types use an in-memory LRU cache with TTL-based eviction.
 
@@ -21,13 +21,12 @@ Exact-match caching is always enabled when `response_cache.enabled` is true. The
 - `response_format`
 - `stop`
 - `stream`
-- Authorization token (Bearer token, if present)
 
-This means identical requests (same model, messages, parameters, and auth token) will hit the cache.
+When a Bearer token is present, the fingerprint is `"auth:" + hex(sha256(sha256(token) ‖ sha256(policy scope))) + ":" + hex(sha256(canonical fields))`; without one, `"p:" + hex(sha256(canonical fields))` (the unscoped form is for tests/tooling only — every request path is authenticated).
 
-**Note on token-budget trimming:** When the `bouncer` or context window management trims messages via `TrimPayload` (respecting `hard_limit_tokens`), truncated messages produce different SHA-256 hashes. This means cache entries are keyed to the *trimmed* payload — identical full requests may miss the cache if one was trimmed and another was not. Cache key computation occurs *after* all payload transformations (trimming, summarization).
+**Policy scope (NENYA-154).** The namespace segment hashes the caller's token together with the request's *effective content-policy identity*: the resolved **agent** (including its system-prompt identity, `cache_aware`, and `cache_salt`), the client **wire format** the cached bytes are rendered in, and the security-relevant **guardrail configuration** (output redaction, pattern set, entropy thresholds, `bouncer.fail_open`, the blocked-execution pattern set, `skip_redaction_on_system`, the injection detector + agent override, spotlighting, the egress guard, the canary tripwire, and the advisory judgment sites + engine identities). A cached body is therefore only replayable for the caller, agent, format, and guardrail set that produced it — tightening a policy starts a fresh namespace instead of serving a body cached before the guardrail existed. Editing any of those knobs invalidates entries stored under the previous policy (they never match again). One known limitation: `system_prompt_file` is keyed by path, not content.
 
-**Error responses:** Structured error responses (those containing `error_kind` fields) are never cached. Only successful HTTP 200 responses with valid completion data are eligible for caching.
+**Note on the content pipeline:** The cache key is computed from the request payload as received, before the content pipeline runs. The *guardrail* inputs are keyed (above); the remaining request-shaping inputs that only change tokens sent upstream (`context.*` trim limits, `window.*`/`compaction.*`, token calibration, Nenya-managed MCP tool results) are accepted pre-pipeline-key staleness. **Error responses:** Structured error responses (those containing `error_kind` fields) are never cached — as are streams terminated by a guardrail (egress block, canary tripwire, execution-policy block, idle stall) or carrying a gateway-injected `gateway_error` terminal.
 
 ## Semantic Caching
 
@@ -110,8 +109,16 @@ Nenya also supports **provider-side prompt prefix caching** (`prefix_cache`), wh
   - `cache_mode: "automatic"` — emits a single top-level `cache_control` (Anthropic automatic caching). Block-level markers are forced off.
   - Per-breakpoint TTLs default to `cache_control_ttl` (`"ephemeral"` = 5m, `"1h"` supported). TTL order must be non-increasing (longer TTLs before shorter).
 - **OpenAI GPT-5.6+ breakpoints** (`prompt_cache_breakpoint` / `prompt_cache_options`) — for models with the `gpt-5.6`/`gpt-5.7` prefix, a breakpoint is injected on the second-to-last message block. `openai_mode: "explicit"` additionally sets `prompt_cache_options`; `openai_mode: "implicit"` (default) only sets the block breakpoint.
-- **Prompt cache key** (`prompt_cache_key`) — for xAI/OpenAI, a deterministic `SHA256(agent:model)[:16]` key is injected to keep the cached block stable across requests. A client-supplied key is preserved. OpenAI breakpoint injection skips if the key is missing.
+- **Prompt cache key** (`prompt_cache_key`) — for xAI/OpenAI, a deterministic `SHA256(per-conversation session identity)[:16]` (NENYA-158; the legacy `SHA256(agent:model)[:16]` is the fallback when no session identity is derivable) key is injected to keep the cached block stable across requests. A client-supplied key is preserved. `providers.<name>.cache_affinity: header` instead maps the session identity onto the `Session-Id` request header (Codex-class upstreams route their prompt cache on the session id and ignore the body field). OpenAI breakpoint injection skips if the key is missing.
 - **Cache salt** (`cache_salt`) — for vLLM/OpenAI-compatible providers, a tenant salt is injected to isolate cached KV blocks between tenants (per-API-key `cache_salt` overrides agent `cache_salt`). Never injected for Anthropic (server-side workspace isolation).
+
+### Per-agent `cache_aware` dispatch
+
+Some providers (DeepSeek, Anthropic, OpenAI) cache prompt prefixes automatically without any client marker. For agents routed to them, `agents.<name>.cache_aware: auto` skips the history-wide window compaction and the tail TF-IDF prune while the payload fits the hard limit, so the gateway sends a stable prefix and lets the provider cache do the work instead of local token surgery. `force` applies the same skip to any provider; `off` (default) keeps the full pipeline. Security interceptors and all other stages still run. This keys on the resolved primary provider name, so renamed/custom cache-rich providers should use `force`.
+
+### Automatic breakpoint anchoring (opt-in, NENYA-185)
+
+A client that sends no `cache_control` marks gets no Anthropic prefix cache unless the gateway anchors one. `agents.<name>.auto_cache_breakpoints: true` (default off) does exactly that, reusing the explicit-mode breakpoint machinery (including the four-marker cap and the canary exclusion): the gateway marks the end of the leading system run and the last stable history message. It stands down — with telemetry, never silently — whenever the client expressed its own placement (a deep scan covers `extra_body`/`extra_content`), when the request is one-shot, when the prefix cache is disabled or in `automatic` mode, and when the history was rewritten by window compaction or the per-dispatch input trim (an anchored boundary must be a client-stable prefix, never a gateway-produced head). Outcomes are counted in `nenya_auto_cache_breakpoints_total{outcome}`, per dispatch (one per target per attempt, and once per MCP loop iteration). The gateway's own message breakpoint anchors the last CLIENT-STABLE message ahead of the canary trailer, so the random canary token never lands inside an anchored prefix.
 
 ### Token accounting
 
@@ -140,7 +147,7 @@ Prefix cache relies on stable request prefixes (system prompt, tools, pinned mes
 
 ### Refusal and error cache exclusion
 
-Response caching also skips responses whose payload contains `refusal` or `content_filter` (structured `stop_reason`/`finish_reason` fields) so stale refusal responses are never served from cache.
+Response caching also skips responses whose payload contains `refusal` or `content_filter` (structured `stop_reason`/`finish_reason` fields) so stale refusal responses are never served from cache, and skips streams that terminate on a guardrail (egress guard block, canary tripwire, execution-policy block), on an idle stall, or that carry a gateway-injected `gateway_error` terminal (truncated/empty upstream).
 
 ## Metrics
 
@@ -191,6 +198,16 @@ breakdown (`cache_creation.ephemeral_5m_input_tokens` /
 `ephemeral_1h_input_tokens`) survives the buffered format conversions too —
 the converted usage publishes the same object the streaming transformer does,
 omitted when the upstream did not report it.
+
+Since NENYA-167 every usage shape is normalized to one canonical reading:
+**prompt is the total input including the cache dimensions** — shapes whose
+input field excludes them (Anthropic-native, and Gemini-native via
+`cachedContentTokenCount`, mapped onto the hit counter with the uncached
+remainder as the miss) are folded, so every such shape satisfies
+`hit + miss + creation = prompt` and the hit ratio is the true rate. A shape
+whose input field includes them and reports no miss (the OpenAI decomposition)
+has no derived miss, so its ratio reads `1.0` regardless — compare raw token
+counters there.
 
 ## Response Headers
 

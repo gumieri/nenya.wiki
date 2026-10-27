@@ -165,6 +165,14 @@ type StrictInterceptor interface {
 
 Each interceptor reports duration, error count, and applied count via Prometheus metrics (`nenya_interceptor_duration_seconds`, `nenya_interceptor_errors_total`, `nenya_interceptor_applied_total`). The security layers add `nenya_injection_detections_total{action,category}`, `nenya_injection_escalations_total{verdict}`, and `nenya_spotlighted_total{source}`.
 
+### Harness Envelope Exemption (NENYA-186)
+
+Coding-agent harnesses splice imperative scaffolding into their own messages (`<system-reminder>`, `<env>`, `<command-*>`, `<additional_tools>`). `pipeline.ClassifyHarnessEnvelope` recognizes scaffolding only when the surface's ENTIRE content (whitespace aside) is one or more well-formed envelopes, it arrives as a client-authored plain-string `system`/`user` message, and every detection is imperative-wording (hidden-text/encoded/custom carriers keep it actionable); the exemption then counts the detections but excludes the content from the tier-1 action and the tier-2 escalation excerpts — the harness's imperative wording is never judged as user content. Structurally bounded so it cannot bypass the scanner: tool-role output, assistant turns, multimodal arrays, unterminated or attribute-bearing tags, spotlight-wrapped envelopes, text mixed with real user content, and tool-call arguments (always scanned and rewritten) remain fully actionable. Counted in `nenya_harness_envelopes_total{kind}`. The dispatch funnel also normalizes harness quirks: conflicting duplicate parameter spellings resolve to the canonical field (token caps keep the smaller value; `nenya_duplicate_params_total{param}`), and top-level fields no format path consumes are reported (`nenya_unknown_request_fields_total{format}`).
+
+### Stage Audit: Client-Driven vs Target-Driven (NENYA-179)
+
+Every request-mutating stage is classified by whose state decides it: **target-driven** (model resolution, provider sanitize hooks, capability gates, param-compat, cache injection, system-prompt hoisting, max-output clamp), **target-agnostic protocol repair** (message ordering, hop-by-hop headers), and **pair-driven** (client format × target executor): the harness normalization — a numeric coercion or surviving token-cap spelling is decided by the target rule alone (`param_compat.token_field`/`int_typed_params`, operator-declared; no built-in rename ships because a model-ID prefix is not evidence about the executor behind it), with the client's source format recorded, not decisive. The Anthropic conversion and `util.EffectiveOutputTokens` read BOTH cap spellings, so a cap can never be lost or escape the output reservation because of its name.
+
 ## Output-Side Defenses (Stream Path)
 
 The upstream SSE stream flows through pluggable egress filters before reaching the client: provider response transformations (adapter system), the optional **ExfilGuard** URL policy (markdown links/images and bare URLs, sliding-window over deltas so a construct straddling chunk boundaries is still evaluated), and the **canary tripwire** watcher (exact-substring echo of the per-request marker on `stream`, `buffered`, and tool-args channels). Both can terminate the response with a structured SSE error frame (`error_kind=exfil_blocked` / `exfil_detected`) or rewrite content in place (`strip` / log-mode scrubbing). Buffered (non-streaming) bodies run the same policies via a full-body inspection. See [[Injection Defense]] for configuration and limitations.
@@ -309,6 +317,14 @@ EngineManager (internal/local/manager.go:13)
 Cost is a first-class, privacy-neutral signal: per-model rate cards carry a standard (off-peak) input/output baseline, an optional peak pair, and an optional cache-read input rate. Providers may declare peak windows in UTC (`provider.peak_windows`, half-open, `weekdays_only`; DeepSeek declares two weekday blocks). `CalculateCost(PricingUsage{Input, CachedInput, Output, Peak})` prices cache hits at the cached rate, the remaining input and output at the window rate, with per-dimension peak fallback and clamps.
 
 Used by: billing (buffered + streaming, window resolved at the recording instant; streaming prices cumulative usage and records the delta), the `max_cost_per_request` guard (peak, worst case), routing (standard baseline, time-invariant), discovery/merge (static pricing surfaces as catalog pricing on every path; an attached feed overrides baseline but preserves static peak/cached), and the operator surface (`nenya_cost_micro_usd_total{model,window}`, `/statsz` `cost_model`). See [COST_MODEL.md](COST_MODEL.md).
+
+**Usage normalization invariants (NENYA-167).** Every upstream usage object is reduced to one canonical shape (`stream.NormalizeUsageTotals`), so streaming and buffered paths agree: **prompt is the total input including the cache dimensions** — Anthropic-native shapes (`input_tokens` excluding `cache_read_input_tokens`/`cache_creation_input_tokens`) get the cache counters folded in, which keeps a cache-write token from being counted twice; **completion is the total output including reasoning** — Gemini's native `thoughtsTokenCount` sits outside `candidatesTokenCount` and is added. Every placement is read (top-level OpenAI `usage` including usage-only final chunks, Anthropic `message_start`/`message_delta`, Gemini `usageMetadata`), and usage is committed at the first extraction point — before format conversion — so the per-TTL `cache_creation` breakdown survives conversions.
+
+**Estimation drift (NENYA-135).** The embedded cl100k_base vocabulary drifts against non-OpenAI tokenizers (Gemini, CJK-heavy DeepSeek/Mistral: 20–100%). The gateway learns a per-model decaying `actual/estimated` ratio (`governance.token_calibration`) from dispatch estimates paired with real upstream `prompt_tokens`, and applies it to budget-critical estimates (context-window trim, input budget). Billed tokens are always the upstream-reported ones; `max_cost_per_request` and the rate limiter keep the raw client estimate. Known bias: failed dispatches leave estimates unpaired, deflating ratios for failure-prone models. Observed ratios: `/statsz` → `token_calibration`.
+
+**Silent substitution (NENYA-173).** Aggregators sometimes return a different model than routed. When the upstream reports a model, a mismatch is warned once per dispatch and counted (`nenya_model_substitutions_total{requested,served}`); cost is attributed to the SERVED model's rate card when one exists, so rate cards and budgets stay honest (each model books its own cumulative — never a negative delta). Token counters and the calibration loop deliberately stay on the ROUTED model. A provider that always reports a versioned id (`gpt-4o-2024-11-20` for routed `gpt-4o`) warns on every request — use the exact id to avoid the noise.
+
+**Single-claim semantics (NENYA-193).** A request's cost is booked **exactly once** across failovers, retries, and stream continuations: each attempt's usage is recorded as its own cumulative delta, a failed attempt that already booked usage is not re-billed by its successor, and the end-of-stream writer cannot charge a different key than the authenticated one.
 
 ## Structured Error Handling
 
@@ -492,6 +508,20 @@ If discovery fails for any provider:
 
 This ensures Nenya never breaks due to discovery failures — it's a best-effort enhancement on top of the static registry.
 
+## Capability Data: Advertised Modalities (NENYA-160)
+
+Discovery payloads often advertise more than an ID. The OpenAI-shaped parser merges aggregator-structured fields — `architecture.input_modalities`/`output_modalities` (OpenRouter-style) and `context_length` — into the discovered model: vision/audio capabilities land in `ModelMetadata` (case-insensitive; unknown spellings ignored, never guessed) and the context length rides `MaxContext`. The record is SEEDED from the model-ID heuristics in `InferCapabilities` and the modalities overlay it, so an aggregator advertising only `["text"]` cannot erase the capabilities the ID implies; a modality-less entry carries no metadata record, so an empty record can never mask the heuristics. Related degradation signal: `nenya_empty_responses_total{model, provider, kind}` (`kind=stream|buffered`) counts upstream HTTP-200 responses with no content — the always-on early-warning for provider degradation.
+
+## Capability-Gated Image Blocks (NENYA-149)
+
+Image content is gated on the routed target before it leaves, instead of taking hard 400s from vision-less upstreams. Request side (`routing.DropUnsupportedVisionContent`, run in `SanitizePayload` with the target format): message content arrays lose image parts the routed model cannot accept — every image when the model lacks `vision`, a shape-unsendable image for the format (Anthropic message-content images are copied verbatim by the adapter and hard-400: `format_shape`; a remote URL where the converter only carries `data:`: `format_remote_url`), or a media type outside the format's table. An array emptied by the filter keeps a visible `[image omitted: ...]` text part. Tool-result side: MCP tool-result images ride as OpenAI `image_url` data URLs ONLY through the vision gate (primary target's model + format; 4 MiB/image cap; zero gate context = fail-closed drop). Every drop is counted in `nenya_vision_content_dropped_total{site, reason}` and debug-logged — never failing the request. Gate covers the chat dispatch builder only: `/v1/responses`, `/v1/embeddings`, `/proxy/*` forward images ungated (pre-existing behavior).
+
+## Token Estimation (NENYA-157)
+
+`NenyaGateway.CountRequestTokens` is the seed for per-target input budgets, trimming, and pipeline savings, and composes everything the request actually sends: message text (cl100k_base BPE; image placeholders excluded so an image is priced once), 4 tokens of framing per message, serialized tool/`response_format` declarations (+8 framing each), and each image by pixel area — Anthropic's published `(width × height) / 750` read from the container header inside the inlined base64 (PNG IHDR, JPEG frame header, GIF screen descriptor, WebP VP8X/VP8L) through a bounded 64 KiB probe, clamped to `[85, 1590]`, default 1105 when unmeasurable (remote URL, unknown container) — never zero. If the embedded vocabulary cannot load, `EstimateByClass` answers instead of zero: a class-weighted estimator calibrated against the real encoder (over-estimates indentation/prose/code/JSON; can under-estimate dense punctuation and some CJK — a safety net, not the budget source of record). The residual cl100k drift is corrected per model by the calibration loop (NENYA-135).
+
+Client-supplied JSON schemas are budget-checked before routing (`jsonschema.CheckToolListBudget`/`CheckResponseFormatBudget`: nodes/depth/bytes → 400 `invalid_request`, counted in `nenya_schema_budget_rejections_total`) — untrusted schemas cannot exhaust the parser.
+
 ## Circuit Breaker
 
 Each agent+provider+model combination is tracked independently by a circuit breaker.
@@ -509,18 +539,24 @@ The circuit breaker is checked twice per target: once during target list constru
 
 ### Semantic Error Classification
 
-Failures are classified into 6 error classes for appropriate circuit breaker and backoff decisions:
+Failures are classified into 7 error classes for appropriate circuit breaker and backoff decisions (`model_not_found` is checked before the generic 4xx classes: an upstream that does not serve the requested model is a **target** fault, not a malformed client request, so the target is cooled down and locked for that model and the sweep moves on — NENYA-168):
 
 | Error Class  | HTTP Status             | Backoff                               | Lock Behavior                     |
 | ------------ | ----------------------- | ------------------------------------- | --------------------------------- |
-| `auth`       | 401, 403                | 5 min cooldown                        | Immediate trip to Open            |
-| `rate_limit` | 429                     | Exponential (500ms base, ±10% jitter) | Model-level lock with cooldown    |
-| `quota`      | 400 (quota messages)    | Exponential (60s base)                | Long cooldown, tracked separately |
-| `capacity`   | 503 (capacity/overload) | Exponential (30s base)                | Model-level lock                  |
-| `server`     | 500, 502, 504           | 5s cooldown                           | Transient, short backoff          |
-| `unknown`    | Other 4xx/5xx           | No backoff                            | No lock                           |
+| `auth`       | 401, 403                | 2 min cooldown                        | Trip to Open                      |
+| `rate_limit` | 429                     | Exponential (500ms base, ±5% jitter) | Model-level lock with cooldown    |
+| `quota`      | 400/402 (quota messages) | Exponential (60s base)              | Long cooldown, tracked separately |
+| `capacity`   | 5xx (capacity/overload) | Exponential (30s base)               | Model-level lock                  |
+| `model_not_found` | 404, or a 4xx naming a missing model (NENYA-168) | 60s cooldown | Model-level lock |
+| `server`     | 500, 502, 504           | 1s cooldown                          | Transient, short backoff          |
+| `context_limit` | 400/413/422 (overflow patterns) | none                      | No lock (a summarization retry handles it) |
+| `unknown`    | any other status        | unmatched 400/413/422: 5s, no lock; otherwise 30s + lock |
 
 `classifyHTTPError(status, body, backoffLevel)` parses provider-specific error messages for quota/capacity keywords and returns `CooldownDecision` with the appropriate class.
+
+### Slow Calls as Failures (NENYA-153)
+
+A breaker that only counts errors never trips on a provider that answers but takes minutes. With `governance.slow_call_threshold_seconds` (per-agent override `agents.<name>.slow_call_threshold_seconds`), a call slower than the threshold is charged with `RecordFailure` **instead of** `RecordSuccess` — the client still receives the answer, only the breaker sees the failure (a slow call never closes a half-open circuit — it re-opens it). The clock is the time-to-first-effective-output on streaming paths (NENYA-178), so a slow-thinking model is not punished for reasoning time, and the whole call on buffered paths; measured once per target attempt (a failover to another target is measured on its own). Metric: `nenya_slow_calls_total`; circuit state visible in `/statsz`.
 
 ### Exponential Backoff
 
@@ -571,7 +607,23 @@ For providers with multiple credential accounts (configured via `accounts[]` in 
 
 ### Backoff and Threshold Enhancements
 
-The circuit breaker integrates with the `BackoffTracker` for exponential backoff on rate-limit and quota errors. `calculateBackoff` (`internal/proxy/retry.go:50`) implements base 500ms exponential doubling with ±750ms jitter, capped at 8 seconds. Per-provider `RetryableStatusCodes` allow custom retry policies beyond the standard defaults (429, 500, 502, 503, 504).
+The circuit breaker integrates with the `BackoffTracker` for exponential backoff on rate-limit and quota errors. `calculateBackoff` (`internal/proxy/retry.go:50`) implements base 500ms exponential doubling with ±750ms jitter, capped at 8 seconds. Per-provider `RetryableStatusCodes` allow custom retry policies beyond the standard defaults (429, 500, 502, 503, 504, 529, 520–526).
+
+### Idempotency-Key Forwarding
+
+A provider that declares `providers.<name>.idempotency_header` (built-in: `anthropic` → `Idempotency-Key`) receives an idempotency key on chat dispatch, so a gateway-initiated retry of the SAME request body is exactly-once where the upstream dedups instead of billed twice. The key is bound to the **dispatched body**: every attempt that re-sends an identical body — retry-in-place, failover between accounts of the same provider — presents the SAME key (the double-billing case), while a re-dispatch whose body differs (MCP multi-turn iteration, stream continuation, corrective param-strip/summarization retry) is re-keyed. The value is the client's `Idempotency-Key` (trimmed, visible ASCII, ≤255 chars) for the first dispatched body, else `nenya-<hash>` from the body digest + per-request nonce. Admission clears any client-supplied binding, so a client cannot pin a key to a body of its choosing. Scope: every dispatch through the shared dispatch builder (chat routes, passthrough endpoints, the extensions family); engine/judgment dispatches carry no key.
+
+## Unsendable-Content Reporting (NENYA-176)
+
+A translation between wire shapes only ever carries what the target shape can represent — the no-silent-drop rule: what a faithful representation exists for is surfaced (Anthropic `thinking` text becomes `reasoning_content` on the OpenAI shape; an OpenAI upstream's `reasoning_content` rides as visible `[reasoning]` text toward Anthropic-native clients); everything else (`redacted_thinking`, the unrepresentable `signature` blob, `document`, web-search tool results, unmapped block types) is recorded on a per-translation `adapter.DropReport`, and `flattenContentArrays` marks image/attachment parts inline with `[unsendable content: <type>]` for models without content arrays. A non-empty report emits a Warn log, counts `nenya_unsendable_content_total{kind}`, and sets the client-visible `X-Nenya-Dropped-Content` header (merged across translations). A report never fails the request; it annotates fidelity loss instead of hiding it.
+
+## Trace Parentage & Usage Attributes (NENYA-187)
+
+`internal/tracing` is OTel-lite (spans as structured slog records, W3C traceparent propagation). Parentage is a policy: the **request span adopts** the client's inbound `traceparent` (the client's trace is continued, propagated upstream, echoed on the response), while **gateway-initiated work** — the MCP multi-turn loop and engine/judgment calls — **roots its own trace and links the client's context** (`StartGatewaySpan`, `linked_trace_id`/`linked_span_id`), so gateway-rooted spans always use gateway-generated ids. The Info-level `request trace` summary carries GenAI-semconv usage attributes (`gen_ai.system`, `gen_ai.request.model`, `gen_ai.usage.input_tokens`/`output_tokens`, plus cache/reasoning details when non-zero), so provider cache spellings fold into one attribute set on both paths.
+
+### Policy Refusal Failover (NENYA-191)
+
+A provider can decline generated content without failing: a policy-worded rejection payload, or a clean stream terminal with a refusal-class stop reason (`refusal`, `content_filter`, `safeguard`, `safety`; Gemini `SAFETY`/`PROHIBITED_CONTENT`/`RECITATION`/…). Neither is a provider fault, so the phase decides: **pre-content** (nothing delivered) fails over to the next target synchronously WITHOUT charging cooldown/breaker (`nenya_stream_bootstrap_total{outcome="refusal_failover"}`; the /v1/messages route shares the taxonomy); **post-content** (renderable output delivered — an OpenAI `refusal` delta *is* output) is terminal: never re-dispatched, never cached (NENYA-27). On the last target a pre-content refusal is forwarded so the client sees it. On a `sticky_provider` agent a policy refusal is its own fail reason: the default policy allows failover, `lenient` allows it without benching the target (it is not a fault), `strict` still stops the sweep.
 
 ## Provider Adapter Pattern
 

@@ -44,6 +44,12 @@ EOF
 CREDENTIALS_DIRECTORY=$(pwd)/creds ./nenya -config config.json
 ```
 
+The demo secrets from the earlier steps are intentionally public placeholders, so export the dev-only escape hatch alongside them (production must never set this):
+
+```bash
+CREDENTIALS_DIRECTORY=$(pwd)/creds NENYA_ALLOW_WEAK_SECRETS=1 ./nenya -config config.json
+```
+
 Or use the mise task (creates dummy secrets automatically):
 
 ```bash

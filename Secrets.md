@@ -341,6 +341,28 @@ spec:
 
 ## Security Notes
 
+### Weak-Credential Refusal (Fail-Closed Boot)
+
+At startup Nenya refuses to serve traffic when a credential from the secrets document fails its strength class. The primary `client_token` and enabled `api_keys` entry tokens get the full rule set: empty, publicly known placeholders (`changeme`, `test-client-token`, `your-api-key-here`), unexpanded templates or shell variables (`<your-token>`, `$CLIENT_TOKEN`, `$(openssl ...)` pasted literally), trivial word+digit values (`password123`), repeated single characters, or shorter than 16 characters. Provider keys are checked for the placeholder, template, and repeated-character classes only — no length floor, because local and proxy upstreams legitimately use short shared secrets, and an empty value means "no credential for this upstream". The same classes apply to credentials in the config file itself (`providers.<name>.api_key`, `providers.<name>.accounts[].credential`) — placeholder/template values refuse boot.
+
+The refusal error names the credential, the secrets source, and the remediation (e.g. `nenya secret set --client-token`). `NENYA_ALLOW_WEAK_SECRETS=1` waives the strength pass (structural validation still applies; a warning prints once per process) — for throwaway local experiments and the demo, never production. `nenya -validate` surfaces config-file credential refusals without starting the gateway.
+
+Scope note (NENYA-183): credentials in `mcp_servers.<name>.headers` are plain config strings and are **not** covered by the secrets strength checks or secure memory — there is no MCP section in secrets documents. Nenya mitigates the consequences rather than moving the storage: header values are redacted from `nenya describe --json` (as is any URL userinfo — NENYA-295), `nenya config set` preserves a config file's existing permissions (default `0644`; `chmod 600` it if it carries a token), a server may declare `required_headers` so a missing token fails the request closed (`503 error_kind=mcp_unavailable`), and a server refusing the configured credential (401/403) is recorded as unavailable. At-rest encryption of MCP headers is deliberately **not** implemented: treat the config file as a secret file (restrict permissions, never commit it), or front the MCP server with a local authenticating proxy.
+
+### Secret References (env:/file:)
+
+A `provider_keys` value may be a live reference instead of a literal credential:
+
+```json
+{"provider_keys": {"openai": "env:OPENAI_API_KEY", "anthropic": "file:/run/secrets/anthropic.key"}}
+```
+
+References are resolved at boot and re-resolved on every SIGHUP reload, so rotating the underlying secret requires no restart. `env:NAME` reads the environment (missing/empty refuses); `file:PATH` reads a trimmed file — absolute, or relative under the config root in directory mode. The path guard is symlink-aware (NENYA-297): a relative path escaping the root is rejected, the containment check compares the RESOLVED real path (a link inside the root pointing outside is rejected, while a config root that is itself a symlink still works; the root itself and the filesystem root are never acceptable targets). Every read is bounded by `governance.secret_resolution_timeout_seconds` (default 2s) — a hanging source (an open FIFO) is refused, never wedging boot, reload, or shutdown. A resolution failure fails the whole load (and thus the reload), and the RESOLVED value gets the same strength validation as a literal — a rotation that became weak refuses instead of serving. Literal provider keys are unaffected; `client_token` and `api_keys` values are never references.
+
+`nenya config set` notes when a write targets a provider credential leaf (`providers.<name>.api_key`, NENYA-300): an `env:`/`file:` value is written VERBATIM (reference resolution runs only over secrets.json `provider_keys`, never the config file — a literal api_key there is a valid serving credential via the provider's default account); a JSON `null` removes the config-file credential only (the `provider_keys` credential is unaffected, and if the leaf was the serving credential, serving falls back to it).
+
+### Path traversal rules
+
 - Never commit secrets to version control
 - Set `chmod 600` on secrets files
 - Use systemd credential mechanism for secure in-memory storage
