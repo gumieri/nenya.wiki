@@ -33,6 +33,7 @@ Nenya supports the `format` attribute on model entries, enabling per-model wire 
 | `"openai"` (default) | OpenAI Chat Completions + standard SSE | Passthrough | Passthrough |
 | `"anthropic"` | Anthropic Messages API | OpenAI → Anthropic conversion | Anthropic → OpenAI conversion |
 | `"gemini"` | Gemini API | URL routing only* | See note* |
+| `"openai-responses"` | OpenAI Responses API (NENYA-337) | OpenAI → Responses conversion | Responses → OpenAI conversion |
 
 > *Gemini format conversion is handled by the existing Gemini provider adapter (`bearer+x-goog` auth style). Setting `format: "gemini"` on a model only affects URL routing (selects the Gemini endpoint from `FormatURLs["gemini"]`). Request body sanitization and SSE response transformation are performed by the Gemini provider's own `ProviderSpec` hooks, not by the format pipeline.
 
@@ -42,6 +43,16 @@ When a model has `format: "anthropic"`:
 3. **Response transformation**: Anthropic SSE events (`content_block_delta`, `message_delta`) are converted to OpenAI SSE format
 
 This enables providers like OpenCode Zen to serve Claude models (format: `"anthropic"`) and OpenAI-compatible models (format: `"openai"`) through a single provider entry with zero user configuration.
+
+### `"openai-responses"`: function tools + `reasoning_effort` for chat-routed agents (NENYA-337)
+
+OpenAI's newer models (gpt-6-luna, gpt-6.2-sol) reject requests that combine function tools with `reasoning_effort` on `/v1/chat/completions` — the exact shape every coding agent sends. Setting `"format": "openai-responses"` on the agent's model entry dispatches to the **Responses API** instead (`https://api.openai.com/v1/responses`, the built-in `openai` provider's `format_urls` entry), with the request converted and the reply converted back to the chat shape the client speaks:
+
+1. **Request conversion**: `messages` → `input` items (assistant `tool_calls` → `function_call`, tool results → `function_call_output` — so the MCP tool loop works unchanged), nested function tools → flat, `tool_choice` forced-function form renested, `reasoning_effort` → `reasoning:{effort}`, `max_tokens`/`max_completion_tokens` → `max_output_tokens`, `response_format` → `text.format`
+2. **Response conversion**: streaming deltas (leading role chunk, `output_text.delta` → `content`, `function_call_arguments.delta` → stitched `tool_calls` deltas, terminal event → `finish_reason` + usage remapped to the chat spellings, `reasoning_summary_text.delta` → `reasoning_content`) or the buffered mirror; `response.incomplete` → `finish_reason:"length"`; `response.failed` → the error taxonomy, never a clean empty stream
+3. **Accounting intact**: usage remapping (`input_tokens`/`output_tokens` + cached/reasoning details → `prompt_tokens`/`completion_tokens` + `*_details`) keeps the token tracker, cost model, calibration loop, and cache-state tracking exact; the MCP replay closes with the `[DONE]` sentinel the live reader composes
+
+Chat-only parameters without a Responses equivalent (`stop`, `logprobs`, `top_logprobs`, `logit_bias`, penalties, `n`, `seed`, `stream_options`, `user`) are dropped and surfaced (structured Warn, `nenya_unsendable_content_total`, and the `X-Nenya-Dropped-Content` header on buffered replies) — never silently. Assistant `reasoning_content` history is dropped by design (the Responses API does not accept reasoning echoes). The `/v1/responses` gateway endpoint remains a separate passthrough surface — this format is about the *upstream* leg of chat-routed agents.
 
 Providers can declare multiple format endpoints via `FormatURLs` in their registry entry:
 ```json

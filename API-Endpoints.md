@@ -8,7 +8,7 @@ All `/v1/*` and `/proxy/*` endpoints require `Authorization: Bearer <client_toke
 | `POST /v1/chat/completions` | Bearer | OpenAI-compatible chat with SSE streaming, agent fallback, MCP multi-turn tool loop |
 | `POST /v1/messages` | Bearer | Anthropic Messages API with bidirectional OpenAI↔Anthropic format conversion. Non-streaming responses correctly emit `choices[].message` (not `choices[].delta`) for Anthropic-to-OpenAI conversion. |
 | `GET /v1/models` | Bearer | Live model catalog from discovered providers + static registry (includes context window, max tokens, capabilities, pricing) |
-| `POST /v1/embeddings` | Bearer | Passthrough proxy with token counting and rate limiting |
+| `POST /v1/embeddings` | Bearer | Passthrough proxy with token counting and rate limiting; debits the pre-dispatch input estimate against `max_tpm` at admission and trues the bucket up to the real input usage afterwards (NENYA-336 — delta-only charges never refund) |
 | `POST /v1/responses` | Bearer | Passthrough proxy with URL resolution, path traversal hardening, and retry logic |
 | `POST /v1/images/generations` | Bearer | Image generation (OpenAI-compatible) |
 | `POST /v1/audio/transcriptions` | Bearer | Audio transcription (multipart form-data support) |

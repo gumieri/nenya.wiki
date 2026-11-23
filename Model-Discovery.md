@@ -84,3 +84,4 @@ DEBUG discovery catalog providers=[anthropic:3 gemini:5 openrouter:42]
 - [[Configuration]] — Discovery config section
 - [[Providers]] — Provider reference
 - [[Architecture]] — Model discovery internals
+- `docs/REGISTRY_REFRESH.md` (repo) — the step-by-step runbook for refreshing the static model/provider registry from the public catalogs of the eight built-in providers (v0.20.0)
