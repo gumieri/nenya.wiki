@@ -414,7 +414,7 @@ Every history-mutating stage — TF-IDF truncation, window compaction, tool/thou
 
 **Cost of misconfiguration:** watch the derived `cache_hit_ratio` per model on `/statsz` (from `nenya_cache_read_tokens_total`, `nenya_cache_miss_tokens_total`, `nenya_cache_creation_tokens_total` — diagnostic for DeepSeek/Anthropic; OpenAI-style hit-only usage reads `1.0` regardless, compare raw counters there). If the hit ratio falls after enabling a rewrite stage, that stage is paying more cache than it saves. The `cache_aware: auto` policy skips history-wide mutations while the payload fits, leaving the cached prefix intact.
 
-Example — deepseek-flash at 1M context: `hard_limit_tokens: 600000`, `tfidf_query_source: "self"`, `compaction_preset: "balanced"`, `window.enabled: false`, `prefix_cache.skip_redaction_on_system: true` (a security opt-in — keep secrets out of system prompts), `sticky_provider: "lenient"`, `cache_aware: "auto"`. A matching scenario file lives at `examples/cache-aware-deepseek.config.json` in the repo.
+Example — deepseek-flash at 1M context: `hard_limit_tokens: 600000`, `tfidf_query_source: "self"`, `compaction_preset: "balanced"`, `window.enabled: false`, `sticky_provider: "lenient"`, `cache_aware: "auto"`. A matching scenario file lives at `examples/cache-aware-deepseek.config.json` in the repo.
 
 ## `response_cache`
 
