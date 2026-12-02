@@ -79,6 +79,15 @@ CRUD via API with internal hot-reload — manage agents, providers, and keys wit
 ### Circuit Breaker Management API 🔜 *Planned*
 Inspect and manually control circuit breaker state per target.
 
+## Privacy & Security ✅ *Shipped in v0.21.0*
+
+The four-module privacy wave (NENYA-343–367) shipped complete in v0.21.0:
+
+- **Module A — Egress Surface Coverage**: streamed tool-call argument assembler + ExfilGuard/canary enforcement, `/v1/responses` security pipeline, non-chat content policy, tool-capability egress policy, optional DNS check
+- **Module B — Redaction Hardening**: evasion corpus, JSON-aware argument redaction, confusable/hidden-text matching, literal-value lists via secret references, invisible-text guard, regional PII packs
+- **Module C — Reversible Pseudonyms**: declared-term pseudonyms, restore in streamed tool-call arguments, identity layer, identifier-stem cloaking (Go/Python/JS-TS/Java)
+- **Module D — Verification & Policy**: dispatch verification, tamper-evident audit log, pipeline preview endpoint, request-frame policy, package-hallucination advisory, STRIDE/LINDDUN threat model
+
 ## Non-Goals
 
 These features are explicitly out of scope for Nenya's single-user, local-first design:

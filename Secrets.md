@@ -40,6 +40,9 @@ The first path that exists is used. If multiple JSON files exist in a directory,
 | `client_token` | string | Yes | Admin bearer token for `/v1/*` endpoints |
 | `provider_keys` | object | No | Map of provider name → API key |
 | `api_keys` | object | No | Map of key ID → `ApiKey` config (RBAC) |
+| `secret_values` | array | No | Operator-declared literal values (NENYA-350) redacted VERBATIM from every redacted surface — chain incl. JSON-aware + confusable passes, output stream filter, MCP tool results, upstream error logs — in addition to the presets, without disabling preset expansion. Entries are `env:`/`file:` references (fail-closed resolution at boot and every SIGHUP reload) or inline literals; resolved serving values are length-gated (≥8 bytes, ≤256 entries). |
+
+MCP server headers additionally support `{secret:<path>}` references composed into values (closed set: `provider_keys.<name>`, `api_keys.<name>.token`, `client_token`) — see [[Configuration]] `mcp_servers.<name>.headers` (NENYA-372).
 
 ## Generate Tokens
 

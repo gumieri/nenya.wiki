@@ -45,7 +45,13 @@ Client Request (model: "build")
 | `url` | string | (required) | URL of the MCP HTTP+SSE proxy |
 | `timeout` | int | `30` | Per-tool-call timeout in seconds |
 | `keep_alive_interval` | int | `4` | SSE keepalive ping interval in seconds |
-| `headers` | object | (none) | Additional HTTP headers (e.g., auth) |
+| `headers` | object | (none) | Additional HTTP headers (e.g., auth). Values may embed `{secret:<path>}` references (NENYA-372 — fail-closed resolution; see [[Configuration]]) |
+| `transport` | string | `"sse"` | `"sse"` (legacy HTTP+SSE), `"streamable"` (MCP Streamable HTTP), or `"auto"` (probe Streamable, fall back to legacy SSE once — NENYA-369) |
+| `instructions` | string | — | Server-specific tool-prompt instructions (NENYA-371; precedence over server-provided, under agent instructions) |
+| `trust_instructions` | bool | `false` | Trust this server's own initialize-result instructions verbatim |
+| `allowed_hosts` | []string | `[]` | `mcp_guard` URL-policy exceptions for this server |
+
+Agent-side (`agents.<name>.mcp`): `stream_through` (default off, NENYA-370) — upstream frames reach the client as they arrive instead of being withheld until the loop ends; `instructions` — the top of the tool-prompt instruction precedence chain.
 
 ## Agent Configuration
 

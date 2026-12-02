@@ -124,6 +124,16 @@ Every outbound HTTP transport (provider dispatches, model discovery, billing quo
 
 Authentication attempts are rate-limited per client IP to prevent brute-force attacks. The rate limiter is shared with the token-per-minute governor in `governance.ratelimit_max_rpm`.
 
+## Privacy Wave (v0.21.0)
+
+The v0.21.0 release shipped the four-module privacy wave (NENYA-343–367) — all opt-in, default-off:
+
+- **Reversible pseudonyms (Module C)**: declared terms (company/person/domain/identifier/custom) become deterministic salt-scoped pseudonyms in request text and restore on response text and streamed tool-call arguments — the model never sees real values, the conversation stays coherent, and nothing persists (the mapping is derived from salt+terms). An identity layer derives separator/domain/name-token aliases. `governance.pseudonym` in [[Configuration]].
+- **Identifier-stem cloaking (Module C, NENYA-360/361)**: project-specific identifier stems inside Go/Python/JS-TS/Java code surfaces are replaced with shape-preserving deterministic cloaks — the model reads your source carrying none of its names, and its replies restore. `governance.pseudonym.code.languages`.
+- **Redaction hardening (Module B)**: JSON-aware redaction inside tool-call arguments, confusable/hidden-text candidate matching, literal-value lists via secret references, an outbound invisible-text guard, and regional PII preset packs (Aadhaar / China resident ID / Japan My Number — checksum-gated).
+- **Egress coverage (Module A)**: the streamed tool-call argument assembler with ExfilGuard/canary enforcement, the `/v1/responses` security pipeline, content policy for non-chat endpoints, tool-capability egress policy, and an optional DNS-reachability check.
+- **Verification (Module D)**: dispatch verification (a final scan of the marshaled upstream body), a tamper-evident redaction audit log (`nenya audit-verify`), an admin-only pipeline preview endpoint, a request-frame field policy, a package-hallucination advisory, and the STRIDE + LINDDUN threat model (`docs/THREAT_MODEL.md` in the repo).
+
 ## Security Architecture
 
 ### Deployment Hardening
