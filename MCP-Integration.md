@@ -276,6 +276,10 @@ Agents can reference multiple MCP servers. Tools from all servers are injected s
 }
 ```
 
+## Upstream OAuth (`oauth`)
+
+MCP servers behind an OAuth 2.0 authorization server are supported since v0.22.0 via `mcp_servers.<name>.oauth`: authorization-code flow with RFC 8414 discovery, RFC 7636 PKCE, and RFC 7591 dynamic registration (leave `client_id` empty), tokens held in an AES-256-GCM sealed store (`token_store_path` + `seal_key` secret reference — never inline key material; atomic 0600 writes, whole-file authenticated). The flow runs OUT of the boot-critical path: the gateway starts and serves non-OAuth servers while grants are still authorizing; refreshes run single-flight (one flight per grant, interned store), a dead sibling's grant slot is re-claimed, re-probes are bounded with honest caps, and requests surface `needs_auth` after a fenced refresh instead of hanging. RFC 9728 protected-resource discovery (401 + `WWW-Authenticate`) is not implemented — the authorization server must be colocated with the MCP server. Field table in [[Configuration]].
+
 ## Security Considerations
 
 The full anti-poisoning stack (input interceptors, MCP argument guard, output
@@ -292,7 +296,7 @@ egress controls, canary tripwires) is documented in [[Injection Defense]].
 MCP integration follows the same best-effort philosophy as the rest of Nenya:
 
 - **Server unreachable at startup**: Tools from that server are silently omitted. A warning is logged. The request proceeds normally without those tools.
-- **Server goes down mid-session**: The keepalive ping detects the dead connection and marks the transport as not-ready. Tool calls fail with error results that are returned to the LLM as tool result messages.
+- **Server goes down mid-session**: The keepalive ping detects the dead connection and marks the transport as not-ready — and since v0.22.0 the server's LAST-KNOWN catalog keeps serving (marked `stale` in `/statsz`, counted in `nenya_mcp_stale_catalog_serves_total{server}`): tool declarations stay injected so the conversation keeps its tool surface, and the next tool call lazily reconnects through the client's single-flight session recovery. A reconnect whose handshake answers 404/410 provably removes the endpoint — a permanent gone mark, discovery and the injection site both record unavailability, and selection fails closed with `503 error_kind=mcp_unavailable` (a removed URL is never retried forever). The mark latches until reload/SIGHUP.
 - **Timeout**: Each MCP tool call has a configurable timeout (default 30s per-server). Timeouts return error results.
 - **Max iterations**: The multi-turn loop has a configurable max iteration count (default 10). When exhausted, the last buffered response is replayed to the client.
 - **No MCP configured**: Zero overhead — no allocation, no goroutine, no tool injection.

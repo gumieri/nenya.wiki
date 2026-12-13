@@ -88,6 +88,15 @@ The four-module privacy wave (NENYA-343–367) shipped complete in v0.21.0:
 - **Module C — Reversible Pseudonyms**: declared-term pseudonyms, restore in streamed tool-call arguments, identity layer, identifier-stem cloaking (Go/Python/JS-TS/Java)
 - **Module D — Verification & Policy**: dispatch verification, tamper-evident audit log, pipeline preview endpoint, request-frame policy, package-hallucination advisory, STRIDE/LINDDUN threat model
 
+## Gateway Hardening ✅ *Shipped in v0.22.0*
+
+The hardening wave shipped complete in v0.22.0 (2026-12-13):
+
+- **Credential lifecycle**: RFC 8693 token exchange for short-lived provider credentials (pre-rotation refresh, reload reconciliation), upstream MCP OAuth wired onto the transports (single-flight refresh, grant-slot re-claim, `needs_auth` surfacing)
+- **Streaming resilience**: cross-target stream continuation, client-facing SSE keepalive, MCP stale-catalog resilience, HTTP/2 liveness + idle-connection pool floor, mid-stream structured error semantics
+- **Client surface**: `POST /v1/messages/count_tokens`, failover attribution headers, per-identity output ceilings
+- **Honesty & hygiene**: refusal taxonomy (policy refusals never charge provider health), summary validation, hot-path hygiene batch, the `decode_failed` metric rename, gates run uncached
+
 ## Non-Goals
 
 These features are explicitly out of scope for Nenya's single-user, local-first design:

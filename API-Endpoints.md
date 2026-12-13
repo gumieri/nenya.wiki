@@ -7,6 +7,7 @@ All `/v1/*` and `/proxy/*` endpoints require `Authorization: Bearer <client_toke
 |----------|------|-------------|
 | `POST /v1/chat/completions` | Bearer | OpenAI-compatible chat with SSE streaming, agent fallback, MCP multi-turn tool loop |
 | `POST /v1/messages` | Bearer | Anthropic Messages API with bidirectional OpenAI↔Anthropic format conversion. Non-streaming responses correctly emit `choices[].message` (not `choices[].delta`) for Anthropic-to-OpenAI conversion. |
+| `POST /v1/messages/count_tokens` | Bearer | Gateway-consistent token estimation (the NENYA-157 composition the pipeline budgets with) — no upstream call. See [[#Token Counting (count_tokens)]] below. |
 | `GET /v1/models` | Bearer | Live model catalog from discovered providers + static registry (includes context window, max tokens, capabilities, pricing) |
 | `POST /v1/embeddings` | Bearer | Passthrough proxy with token counting and rate limiting; debits the pre-dispatch input estimate against `max_tpm` at admission and trues the bucket up to the real input usage afterwards (NENYA-336 — delta-only charges never refund) |
 | `POST /v1/responses` | Bearer | Passthrough proxy with URL resolution, path traversal hardening, and retry logic |
@@ -35,6 +36,26 @@ POST /v1/pipeline/preview
 ```
 
 Admin-only dry run of the deterministic security pipeline (redact → tier-1 injection → entropy, production priority order) over a ≤1 MiB chat-completions-shaped body. Reports per-stage outcomes (`modified`/`skipped`/`would_reject`) plus the payload that WOULD dispatch — no upstream call is made. Strict `would_reject` stops the preview where production aborts; over-cap → 413. Metric: `nenya_pipeline_preview_total{outcome}`.
+
+### Token Counting (count_tokens)
+
+```
+POST /v1/messages/count_tokens
+POST /v1/chat/completions/count_tokens
+```
+
+Gateway-consistent token estimation for Claude Code-class clients (no provider round-trip): the response is `{"input_tokens": N}` where `N` is the NENYA-157 composition the pipeline itself budgets with — message text (cl100k BPE), 4 tokens of framing per message, serialized tool/`response_format` declarations (+8 framing each), and each image by pixel area. The body is counted as-received (shape-agnostic across both wire shapes); NENYA-135 calibrates this same composed measure per model. No upstream call, no cache interaction, no engine call.
+
+**Roles:** `user`/`admin` (the user-endpoint family; `read-only` is denied by method). Malformed JSON → `400` `invalid_request`; over-cap body → `413` `payload_too_large`.
+
+**Example:**
+```bash
+curl -X POST -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"model":"claude-3-5-sonnet-20241022","max_tokens":16,"messages":[{"role":"user","content":"Hello"}]}' \
+  http://localhost:8080/v1/messages/count_tokens
+# → {"input_tokens": 12}
+```
 
 ### Image Generation
 

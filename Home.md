@@ -6,7 +6,7 @@ A lightweight, zero-dependency AI API Gateway written in Go. Nenya sits between 
 
 ![go-version](https://img.shields.io/badge/Go-1.26-00ADD8?logo=golang&logoColor=white) ![License](https:[REDACTED]=apache&logoColor=white) ![zero-deps](https://img.shields.io/badge/Dependencies-0-2EA043?logo=golang&logoColor=white)
 
-**Current release: [v0.21.0](https://github.com/gumieri/nenya/releases/tag/v0.21.0)** (2026-12-02) — **the privacy-wave release**: reversible declared-term **pseudonyms** with an identity layer (separator/domain/name-token aliases) and restore in streamed tool-call arguments; **identifier-stem cloaking** for Go, Python, JavaScript/TypeScript, and Java code (the model reads your source carrying none of its names); the streamed **tool-call argument assembler** with ExfilGuard/canary enforcement; the **`/v1/responses` security pipeline**; JSON-aware, confusable, and invisible-text redaction hardening; regional PII packs (Aadhaar / China ID / My Number); a **dispatch verification** pass; a tamper-evident redaction audit log (`nenya audit-verify`); a package-hallucination advisory; the STRIDE + LINDDUN **threat model** (`docs/THREAT_MODEL.md`); and **Managed MCP** (Streamable HTTP transport, stream-through tool loop, `{secret:…}` header references, per-server instructions). Everything is opt-in/default-off. The prior **v0.20.0** (2026-11-05) was the quality-engineering release: weekly scheduled fuzz workflow, MCP subsystem extraction, whole-module coverage 76.4 → 84.0, warm-cache tie-break knobs.
+**Current release: [v0.22.0](https://github.com/gumieri/nenya/releases/tag/v0.22.0)** (2026-12-13) — **the gateway-hardening release**: exchanged/short-lived provider credentials (RFC 8693 token exchange with pre-rotation proactive refresh); upstream MCP OAuth wired onto the transports (single-flight refresh, grant-slot re-claim, `needs_auth` surfacing); per-identity output ceilings; `POST /v1/messages/count_tokens` (the gateway's own calibrated estimate — no upstream call); failover attribution headers (`X-Nenya-Attempted-Failovers` / `X-Nenya-Failover-Reason`); client-facing SSE keepalive before the first token; MCP stale-catalog resilience (last-known tools served through outages); live identity strip + identity-in-prompt hygiene screen; cross-target stream continuation; cache-stable tool declarations; 1h cache-write pricing; gzip request bodies; HTTP/2 liveness + idle-connection pool floor; and a metric-honesty rename (decode-budget backpressure 503s now record `reason="decode_failed"` — migrate external alerts). Everything is opt-in/default-off unless noted. The prior **v0.21.0** (2026-12-02) was the privacy-wave release: reversible declared-term **pseudonyms** with an identity layer and restore in streamed tool-call arguments; **identifier-stem cloaking** for Go, Python, JavaScript/TypeScript, and Java code; the streamed **tool-call argument assembler** with ExfilGuard/canary enforcement; the **`/v1/responses` security pipeline**; regional PII packs; a **dispatch verification** pass; a tamper-evident redaction audit log (`nenya audit-verify`); and the STRIDE + LINDDUN **threat model** (`docs/THREAT_MODEL.md`).
 
 ## How Nenya handles the requests
 
@@ -82,6 +82,8 @@ Flow notes:
 - **Cache-state-aware reorder tie-break** (NENYA-190) — latency near-ties prefer the target whose prompt cache is observed warm (`context.auto_reorder_prefer_warm_cache`), since a cold-cache switch re-ingests the whole prefix at first-turn rates
 - **Per-agent `cache_aware` dispatch** — skip history-wide rewrites on providers that cache prefixes automatically, and opt-in automatic Anthropic breakpoint anchoring (NENYA-185) for clients that send no marks
 - **Multi-account provider selection** — LRU-based account pool with per-account credential, error classification, and backoff
+- **Exchanged/short-lived provider credentials** (v0.22.0) — RFC 8693 token exchange for providers that hand out short-lived STS tokens: the gateway exchanges at boot, refreshes proactively before rotation, reconciles reloads (a still-configured exchanged credential going credential-less refuses the reload), and refuses the subject fallback in exchange-aware auth injection
+- **Per-identity output ceilings** (v0.22.0) — per-API-key output ceilings with an admin-surface permission sweep
 - **Billing-aware routing** — per-account spend tracking, quota polling (API/headers), exhaustion filtering, free model scoring bonuses, and per-agent budget limits
 - **Per-agent system prompts** — inline or file-based
 
@@ -116,6 +118,9 @@ Flow notes:
 - **Rate limiting** — per upstream host (RPM/TPM) with per-provider overrides
 - **Response cache** — in-memory LRU with SHA-256 fingerprinting
 - **Context-Limit Auto-Retry** — automatic summarization via engine and retry on upstream context-length errors
+- **Client-facing SSE keepalive** (v0.22.0) — `: keepalive` comment frames during upstream silence before the first token (`server.stream_keepalive_interval_seconds`), so idle-timeout intermediaries do not cut slow-thinking requests
+- **Failover attribution** (v0.22.0) — `X-Nenya-Attempted-Failovers` / `X-Nenya-Failover-Reason` response headers; exhaustion answers 503 with `targets_failed`/`targets_skipped` (skipped targets stay off the headers)
+- **Cross-target stream continuation** (v0.22.0, opt-in) — a cut stream resumes on the next eligible failover candidate with the partial answer prefilled
 - **Local Engine Lifecycle** — preload and unload local Ollama models with LRU eviction
 - **Graceful shutdown** — 30s grace period for in-flight requests, MCP client cleanup
 
@@ -124,6 +129,8 @@ Flow notes:
 - **Multi-turn execution** — intercept tool calls, execute against MCP servers, forward results
 - **Auto-search** — pre-fetch relevant context from MCP servers before forwarding
 - **Auto-save** — persist assistant responses to MCP memory servers
+- **Upstream OAuth** (v0.22.0) — `mcp_servers.<name>.oauth`: authorization-code flow (discovery, PKCE, dynamic registration) with an AES-256-GCM sealed token store; single-flight refresh out of the request path, `needs_auth` surfaced after a fenced refresh
+- **Stale-catalog resilience** (v0.22.0) — a mid-session outage no longer blanks a server's tools: last-known catalogs keep serving (marked `stale` in `/statsz`) and reconnect lazily; a provably-removed endpoint (404/410) fails closed
 
 ## Quick Start
 

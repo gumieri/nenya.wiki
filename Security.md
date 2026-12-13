@@ -110,7 +110,9 @@ The gateway exposes Prometheus counters for authentication events:
 | -------------------------- | ----------------------------------------------------------------------------- | ------------------------------ |
 | `nenya_auth_success_total` | `type` (client_token, api_key), `key` (name)                                  | Successful authentications     |
 | `nenya_auth_failure_total` | `type` (missing_header, client_token_mismatch, api_key_mismatch)              | Failed authentication attempts |
-| `nenya_auth_denials_total` | `reason` (agent_not_allowed, endpoint_not_allowed, key_disabled, key_expired) | RBAC authorization denials     |
+| `nenya_auth_denials_total` | `key_name` (the authenticated key's name, or `redacted`), `reason` (`agent`, `endpoint`, `disabled`, `expired`, `invalid_expiry`, `missing_model`, `invalid_key`, `rate_limited`, `decode_failed`, `admin_required`, `key_budget`, `provider_budget`, `payload_too_large`, `invalid_body`, `byok`) | RBAC authorization denials — vocabulary completed in v0.22.0 |
+
+**Migration (v0.22.0):** the decode-budget backpressure 503 now records `reason="decode_failed"` instead of the previously odd `rate_limited` — a decompression-budget refusal is not a rate limit; genuine per-key RPM denials keep `rate_limited`. The shipped Grafana dashboard groups denials by `reason` and needs no change; external dashboards or alerts hardcoded to the old value must switch to `decode_failed`.
 
 ## Telemetry Endpoints
 
@@ -133,6 +135,18 @@ The v0.21.0 release shipped the four-module privacy wave (NENYA-343–367) — a
 - **Redaction hardening (Module B)**: JSON-aware redaction inside tool-call arguments, confusable/hidden-text candidate matching, literal-value lists via secret references, an outbound invisible-text guard, and regional PII preset packs (Aadhaar / China resident ID / Japan My Number — checksum-gated).
 - **Egress coverage (Module A)**: the streamed tool-call argument assembler with ExfilGuard/canary enforcement, the `/v1/responses` security pipeline, content policy for non-chat endpoints, tool-capability egress policy, and an optional DNS-reachability check.
 - **Verification (Module D)**: dispatch verification (a final scan of the marshaled upstream body), a tamper-evident redaction audit log (`nenya audit-verify`), an admin-only pipeline preview endpoint, a request-frame field policy, a package-hallucination advisory, and the STRIDE + LINDDUN threat model (`docs/THREAT_MODEL.md` in the repo).
+
+## Hardening Wave (v0.22.0)
+
+The v0.22.0 release shipped the gateway-hardening wave (Gateway Hardening II) — opt-in/default-off unless noted:
+
+- **Identity defenses**: a live identity strip on streaming surfaces (cross-round span bookkeeping) and an identity-in-prompt hygiene screen (session-identity disclosure, rune-safe holdback), with `identity_screen` spotlight rows.
+- **Per-surface ExfilGuard hold-back (NENYA-427)**: a withheld reasoning tail held back in the exfil channel can never reach the answer channel — per-surface flush attribution and per-key window isolation.
+- **Mid-stream failure semantics (NENYA-406/407/434)**: mid-stream in-band terminals carry structured `error_kind`; live upstream mid-stream error frames forward as structured retryable terminals; the gateway error `error_kind` is hoisted to the top level and `ErrTooLong` blames `provider_error`.
+- **Refusal taxonomy (5 rounds)**: policy refusals never charge provider health — sticky carve-out, phrase gap, embedded-200 guard, head-error probe-slot release, failover on the wired sites, empty-body fail reason.
+- **Summary validation (default ON)**: locally generated summaries are structurally validated before replacing history — see [[Configuration]] `governance.summary_validation`.
+- **Canary marker fix**: the emitted tripwire marker no longer doubles its prefix.
+- **Metric honesty**: decode-budget backpressure 503s record `decode_failed` (see Auth Metrics above).
 
 ## Security Architecture
 

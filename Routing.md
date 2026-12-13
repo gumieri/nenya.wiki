@@ -78,6 +78,12 @@ Models are scored based on their `ModelMetadata` capabilities (inferred dynamica
 
 Requests specify required capabilities, and models receive bonuses for matching capabilities or penalties for mismatches.
 
+## Gateway Hardening II routing changes (v0.22.0)
+
+- **Canonical cooldown/breaker keys (NENYA-395)** — cooldown and circuit-breaker state key on the canonical model identity across provider spelling variants, so failover state cannot fragment per alias.
+- **Earliest recovery instant (NENYA-398)** — bench-driven rejections surface when the benched target becomes eligible again.
+- **Warm-cache freshness window (Gateway Hardening II)** — the NENYA-190 tie-break's "last hit" freshness window extends by the observed cache-write TTL (`cache_write_ttl_seconds` in `/statsz` `cache_state`): a 1h ephemeral cache write keeps the pair warm up to an hour. See [[Caching]].
+
 ## Implementation Details
 
 - **File**: `internal/routing/sort.go`
