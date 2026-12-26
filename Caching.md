@@ -21,6 +21,27 @@ Exact-match caching is always enabled when `response_cache.enabled` is true. The
 - `response_format`
 - `stop`
 - `stream`
+- `frequency_penalty`
+- `presence_penalty`
+- `top_k`
+- `seed`
+- `logit_bias`
+- `logprobs`
+- `top_logprobs`
+- `n`
+- `parallel_tool_calls`
+- `reasoning_effort`
+- `reasoning`
+- `thinking`
+- `max_completion_tokens`
+- `prediction`
+- `audio`
+- `modalities`
+- `service_tier`
+
+**Key contract (v0.23.0, NENYA-486):** the list covers every response-affecting request knob — payloads differing only in one of them produce distinct keys (they genuinely change the answer). `max_completion_tokens` is keyed under its own spelling because the fingerprint runs BEFORE dispatch normalization hoists the alias onto `max_tokens`. Top-level fields OUTSIDE the list are excluded by design: `reasoning_content` on requests appears only inside `messages` (already keyed), unknown fields are audited loudly upstream (NENYA-186), and hashing the unknown residual would let clients fragment the cache with junk fields.
+
+**Invalidation note:** the v0.23.0 key change invalidates only payloads carrying at least one of the newly keyed fields (they miss until TTL/LRU eviction); unchanged subsets keep their hash and keep hitting. The semantic index keys on the same fingerprint family and invalidates identically.
 
 When a Bearer token is present, the fingerprint is `"auth:" + hex(sha256(sha256(token) ‖ sha256(policy scope))) + ":" + hex(sha256(canonical fields))`; without one, `"p:" + hex(sha256(canonical fields))` (the unscoped form is for tests/tooling only — every request path is authenticated).
 
